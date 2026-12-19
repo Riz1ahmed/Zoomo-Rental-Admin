@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/client_model.dart';
+import '../models/client_notification.dart';
+import 'notification_history_pager.dart';
 
 class DuplicateClientUsernameException implements Exception {
   @override
@@ -27,9 +32,12 @@ class FirestoreService {
 
   // ---------- Clients ----------
   Stream<List<ClientModel>> watchClients() {
-    return _clients.orderBy('createdAt', descending: true).snapshots().map(
-          (snap) => snap.docs.map(ClientModel.fromDoc).toList(),
-        );
+    return _clients.snapshots().map((snap) {
+      final clients = snap.docs.map(ClientModel.fromDoc).toList();
+      clients.sort((a, b) => (b.createdAt?.millisecondsSinceEpoch ?? 0)
+          .compareTo(a.createdAt?.millisecondsSinceEpoch ?? 0));
+      return clients;
+    });
   }
 
   Future<ClientModel?> getClient(String id) async {
@@ -39,35 +47,75 @@ class FirestoreService {
   }
 
   Future<bool> usernameExists(String username) async {
-    final query = await _clients.where('username', isEqualTo: username).limit(1).get();
+    final query = await _clients
+        .where('username', isEqualTo: username)
+        .limit(1)
+        .get(const GetOptions(source: Source.server));
     return query.docs.isNotEmpty;
   }
 
-  /// Creates a client with just login credentials + whatever the admin
-  /// already knows. Everything else gets filled in later by the client
-  /// or the admin.
+  static String? validateUsername(String? value) {
+    final username = (value ?? '').trim().toLowerCase();
+    if (username.isEmpty) return 'Required';
+    if (username.contains(RegExp(r'[/\r\n]'))) {
+      return 'Username cannot contain / or line breaks.';
+    }
+    if (username == '.' || username == '..') {
+      return 'Username cannot be . or ..';
+    }
+    if (RegExp(r'^__.*__$').hasMatch(username)) {
+      return 'Usernames of the form __name__ are reserved.';
+    }
+    // The username is also a folder name in Firebase Storage. Leave room
+    // for the clients/ prefix and document filenames in Storage paths.
+    if (utf8.encode(username).length > 500) {
+      return 'Username is too long (maximum 500 UTF-8 bytes).';
+    }
+    return null;
+  }
+
+  /// Creates a client using their normalized username as the document ID.
+  /// The username field is retained for compatibility with existing logins.
   Future<void> createClient({
     required String username,
     required String password,
   }) async {
-    if (await usernameExists(username)) {
+    final normalizedUsername = username.trim().toLowerCase();
+    final validationError = validateUsername(normalizedUsername);
+    if (validationError != null) {
+      throw ArgumentError(validationError);
+    }
+
+    // Check legacy accounts, which may have an auto-generated document ID.
+    if (await usernameExists(normalizedUsername)) {
       throw DuplicateClientUsernameException();
     }
-    await _clients.add({
-      'username': username,
-      'password': password,
-      'fullName': '',
-      'phone': '',
-      'bikeNumber': '',
-      'battery1': '',
-      'battery2': '',
-      'rentalAmount': '',
-      'referrerName': '',
-      'referrerPhone': '',
-      'address': '',
-      'nextPaymentDate': null,
-      'status': 'pendingInfo',
-      'createdAt': FieldValue.serverTimestamp(),
+
+    final clientRef = _clients.doc(normalizedUsername);
+    // A transaction prevents two simultaneous creations from overwriting
+    // an existing account at the same document path.
+    await _db.runTransaction((transaction) async {
+      final existing = await transaction.get(clientRef);
+      if (existing.exists) {
+        throw DuplicateClientUsernameException();
+      }
+
+      transaction.set(clientRef, {
+        'username': normalizedUsername,
+        'password': password,
+        'fullName': '',
+        'phone': '',
+        'bikeNumber': '',
+        'battery1': '',
+        'battery2': '',
+        'rentalAmount': '',
+        'referrerName': '',
+        'referrerPhone': '',
+        'address': '',
+        'nextPaymentDate': null,
+        'status': 'pendingInfo',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
     });
   }
 
@@ -77,6 +125,22 @@ class FirestoreService {
 
   Future<void> setStatus(String id, ClientStatus status) async {
     await _clients.doc(id).update({'status': statusToString(status)});
+  }
+
+  /// Confirms only the version of the client's information that was reviewed.
+  Future<bool> confirmClient(String id, DateTime? reviewedInfoUpdatedAt) async {
+    final ref = _clients.doc(id);
+    return _db.runTransaction((transaction) async {
+      final snapshot = await transaction.get(ref);
+      if (!snapshot.exists) return false;
+      final client = ClientModel.fromDoc(snapshot);
+      if (client.status != ClientStatus.pendingConfirmation ||
+          client.infoUpdatedAt != reviewedInfoUpdatedAt) {
+        return false;
+      }
+      transaction.update(ref, {'status': statusToString(ClientStatus.active)});
+      return true;
+    });
   }
 
   Future<void> deleteClient(String id) async {
@@ -102,35 +166,60 @@ class FirestoreService {
         .map((snap) => snap.docs.map((d) => {...d.data(), 'id': d.id}).toList());
   }
 
-  // ---------- Dashboard summary ----------
-  Future<Map<String, int>> getSummary() async {
-    final snap = await _clients.get();
-    int active = 0, blocked = 0, pending = 0;
-    int dueSoon = 0;
-    final now = DateTime.now();
-    for (final doc in snap.docs) {
-      final client = ClientModel.fromDoc(doc);
-      switch (client.status) {
-        case ClientStatus.active:
-          active++;
-          break;
-        case ClientStatus.blocked:
-          blocked++;
-          break;
-        default:
-          pending++;
-      }
-      if (client.nextPaymentDate != null) {
-        final diff = client.nextPaymentDate!.difference(now).inDays;
-        if (diff >= 0 && diff <= 3) dueSoon++;
-      }
-    }
-    return {
-      'total': snap.docs.length,
-      'active': active,
-      'blocked': blocked,
-      'pending': pending,
-      'dueSoon': dueSoon,
-    };
+  Query<Map<String, dynamic>> _notificationQuery(String clientId) =>
+      _clients.doc(clientId).collection('notifications')
+          .orderBy('createdAt', descending: true);
+
+  /// Shows the global recent notifications while retaining the existing
+  /// per-client collections and their Firestore security rules.
+  Stream<List<ClientNotification>> watchRecentNotifications(
+    List<String> clientIds, {int limit = 5}
+  ) {
+    final ids = clientIds.toSet();
+    if (ids.isEmpty) return Stream.value([]);
+
+    final recent = <String, List<ClientNotification>>{};
+    final subscriptions = <StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>[];
+    late final StreamController<List<ClientNotification>> controller;
+    controller = StreamController<List<ClientNotification>>(
+      onListen: () {
+        for (final id in ids) {
+          subscriptions.add(_notificationQuery(id).limit(limit).snapshots().listen((snapshot) {
+            recent[id] = snapshot.docs.map((doc) => ClientNotification.fromDoc(id, doc)).toList();
+            if (recent.length == ids.length) {
+              final items = recent.values.expand((items) => items).toList()
+                ..sort(ClientNotification.newestFirst);
+              controller.add(items.take(limit).toList());
+            }
+          }, onError: controller.addError));
+        }
+      },
+      onCancel: () async {
+        await Future.wait(subscriptions.map((subscription) => subscription.cancel()));
+      },
+    );
+    return controller.stream;
+  }
+
+  NotificationHistoryPager notificationHistory(List<String> clientIds) =>
+      NotificationHistoryPager(clientIds, _loadNotificationBatch);
+
+  Future<int> notificationCount(List<String> clientIds) async {
+    final counts = await Future.wait(clientIds.toSet().map((id) async {
+      final result = await _notificationQuery(id).count().get()
+          .timeout(const Duration(seconds: 20));
+      return result.count ?? 0;
+    }));
+    return counts.fold<int>(0, (total, itemCount) => total + itemCount);
+  }
+
+  Future<List<ClientNotification>> _loadNotificationBatch(
+    String clientId, ClientNotification? after, int limit,
+  ) async {
+    var query = _notificationQuery(clientId);
+    if (after != null) query = query.startAfterDocument(after.snapshot!);
+    final snapshot = await query.limit(limit).get(const GetOptions(source: Source.server))
+        .timeout(const Duration(seconds: 20));
+    return snapshot.docs.map((doc) => ClientNotification.fromDoc(clientId, doc)).toList();
   }
 }

@@ -1,10 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import '../models/client_model.dart';
+import '../models/client_notification.dart';
 import '../services/firestore_service.dart';
 import '../services/session.dart';
 import '../theme.dart';
+import '../widgets/notification_tile.dart';
 import 'client_list_screen.dart';
-import 'create_client_screen.dart';
 import 'login_screen.dart';
+import 'notification_history_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -15,28 +20,18 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final _firestore = FirestoreService();
-  Map<String, int>? _summary;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadSummary();
-  }
-
-  Future<void> _loadSummary() async {
-    final summary = await _firestore.getSummary();
-    if (mounted) setState(() => _summary = summary);
-  }
+  late final _clients = _firestore.watchClients();
 
   Future<void> _logout() async {
     await Session.instance.logout();
     if (!mounted) return;
-    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = _summary;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dashboard'),
@@ -44,58 +39,119 @@ class _DashboardScreenState extends State<DashboardScreen> {
           IconButton(onPressed: _logout, icon: const Icon(Icons.logout)),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _loadSummary,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (s == null)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 40),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else
+      body: StreamBuilder<List<ClientModel>>(
+        stream: _clients,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Center(child: Text('Unable to load clients.'));
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final clients = snapshot.data!;
+          final now = DateTime.now();
+
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
               GridView.count(
-                crossAxisCount: 2,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: 2,
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
-                childAspectRatio: 1.5,
+                childAspectRatio: 1.25,
                 children: [
-                  _SummaryCard(label: 'Total Clients', value: s['total']!, color: AppColors.primary),
-                  _SummaryCard(label: 'Active', value: s['active']!, color: AppColors.primary),
-                  _SummaryCard(label: 'Payment Due Soon', value: s['dueSoon']!, color: AppColors.warning),
-                  _SummaryCard(label: 'Blocked', value: s['blocked']!, color: AppColors.danger),
+                  for (final filter in ClientFilter.values)
+                    _SummaryCard(
+                      label: filter == ClientFilter.all ? 'Total Clients' : filter.label,
+                      value: clients.where((client) => filter.matches(client, now)).length,
+                      color: switch (filter) {
+                        ClientFilter.dueSoon => AppColors.warning,
+                        ClientFilter.blocked => AppColors.danger,
+                        _ => AppColors.primary,
+                      },
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ClientListScreen(initialFilter: filter),
+                        ),
+                      ),
+                    ),
                 ],
               ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
+              const SizedBox(height: 20),
+              _RecentNotifications(
+                key: ValueKey(jsonEncode(clients.map((client) => client.id).toList()..sort())),
+                clients: clients,
+                firestore: _firestore,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _RecentNotifications extends StatefulWidget {
+  final List<ClientModel> clients;
+  final FirestoreService firestore;
+
+  const _RecentNotifications({super.key, required this.clients, required this.firestore});
+
+  @override
+  State<_RecentNotifications> createState() => _RecentNotificationsState();
+}
+
+class _RecentNotificationsState extends State<_RecentNotifications> {
+  late final _notifications = widget.firestore.watchRecentNotifications(
+    widget.clients.map((client) => client.id).toList(),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final names = {
+      for (final client in widget.clients) client.id: notificationClientLabel(client),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text('Recent Notifications', style: Theme.of(context).textTheme.titleMedium)),
+            TextButton(
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ClientListScreen()),
+                MaterialPageRoute(builder: (_) => const NotificationHistoryScreen()),
               ),
-              icon: const Icon(Icons.people),
-              label: const Text('View All Clients'),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const CreateClientScreen()),
-                );
-                _loadSummary();
-              },
-              icon: const Icon(Icons.person_add),
-              label: const Text('Create New Client'),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                side: const BorderSide(color: AppColors.border),
-                foregroundColor: AppColors.textPrimary,
-              ),
+              child: const Text('View all'),
             ),
           ],
         ),
-      ),
+        StreamBuilder<List<ClientNotification>>(
+          stream: _notifications,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const Text('Unable to load notifications.');
+            }
+            if (!snapshot.hasData) {
+              return const Padding(padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()));
+            }
+            final notifications = snapshot.data!;
+            if (notifications.isEmpty) {
+              return const Padding(padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text('No notifications yet', style: TextStyle(color: AppColors.textSecondary)));
+            }
+            return Column(
+              children: [
+                for (final notification in notifications)
+                  NotificationTile(notification: notification,
+                    recipient: names[notification.clientId] ?? notification.clientId),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 }
@@ -104,22 +160,39 @@ class _SummaryCard extends StatelessWidget {
   final String label;
   final int value;
   final Color color;
+  final VoidCallback onTap;
 
-  const _SummaryCard({required this.label, required this.value, required this.color});
+  const _SummaryCard({
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text('$value', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: color)),
-            const SizedBox(height: 4),
-            Text(label, style: Theme.of(context).textTheme.bodySmall),
-          ],
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('$value', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: color)),
+                  ),
+                  const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(label, style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
         ),
       ),
     );

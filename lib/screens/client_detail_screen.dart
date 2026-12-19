@@ -5,6 +5,7 @@ import '../models/client_model.dart';
 import '../services/firestore_service.dart';
 import '../theme.dart';
 import '../widgets/send_notification_dialog.dart';
+import 'notification_history_screen.dart';
 
 class ClientDetailScreen extends StatefulWidget {
   final String clientId;
@@ -60,16 +61,22 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
   Future<void> _saveInfo() async {
     setState(() => _saving = true);
     try {
+      final client = _client!;
       await _firestore.updateClient(widget.clientId, {
-        'fullName': _fullNameCtrl.text.trim(),
-        'phone': _phoneCtrl.text.trim(),
+        if (_fullNameCtrl.text.trim() != client.fullName)
+          'fullName': _fullNameCtrl.text.trim(),
+        if (_phoneCtrl.text.trim() != client.phone)
+          'phone': _phoneCtrl.text.trim(),
         'bikeNumber': _bikeNumberCtrl.text.trim(),
         'battery1': _battery1Ctrl.text.trim(),
         'battery2': _battery2Ctrl.text.trim(),
         'rentalAmount': _rentalAmountCtrl.text.trim(),
-        'referrerName': _referrerNameCtrl.text.trim(),
-        'referrerPhone': _referrerPhoneCtrl.text.trim(),
-        'address': _addressCtrl.text.trim(),
+        if (_referrerNameCtrl.text.trim() != client.referrerName)
+          'referrerName': _referrerNameCtrl.text.trim(),
+        if (_referrerPhoneCtrl.text.trim() != client.referrerPhone)
+          'referrerPhone': _referrerPhoneCtrl.text.trim(),
+        if (_addressCtrl.text.trim() != client.address)
+          'address': _addressCtrl.text.trim(),
         if (_nextPaymentDate != null) 'nextPaymentDate': _nextPaymentDate,
       });
       if (!mounted) return;
@@ -80,10 +87,21 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
   }
 
   Future<void> _confirmClient() async {
-    await _firestore.setStatus(widget.clientId, ClientStatus.active);
-    await _load();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Client confirmed — dashboard is now unlocked')));
+    try {
+      final confirmed = await _firestore.confirmClient(
+        widget.clientId, _client!.infoUpdatedAt,
+      );
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        confirmed
+            ? 'Client confirmed — dashboard is now unlocked'
+            : 'Client information changed. Please review the latest information and confirm again.',
+      )));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to confirm client: $e')));
+    }
   }
 
   Future<void> _toggleBlock() async {
@@ -113,7 +131,18 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     }
     final client = _client!;
     return Scaffold(
-      appBar: AppBar(title: Text(client.fullName.isEmpty ? client.username : client.fullName)),
+      appBar: AppBar(
+        title: Text(client.fullName.isEmpty ? client.username : client.fullName),
+        actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.history),
+            label: const Text('History'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => NotificationHistoryScreen(initialClientId: client.id),
+            )),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -127,7 +156,24 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
 
           Text('Client Information', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
-          TextField(controller: _fullNameCtrl, decoration: const InputDecoration(labelText: 'Full Name')),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _fullNameCtrl,
+                  decoration: const InputDecoration(labelText: 'Full Name'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  initialValue: client.username,
+                  readOnly: true,
+                  decoration: const InputDecoration(labelText: 'Username'),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
           TextField(controller: _phoneCtrl, decoration: const InputDecoration(labelText: 'Phone Number')),
           const SizedBox(height: 12),
@@ -147,34 +193,31 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
           const SizedBox(height: 16),
 
 
-          Expanded(
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 110,
-                  child: TextField(
-                    controller: _rentalAmountCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Amount'),
-                  ),
+          Row(
+            children: [
+              SizedBox(
+                width: 110,
+                child: TextField(
+                  controller: _rentalAmountCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Amount'),
                 ),
-
-                const SizedBox(width: 12),
-                Expanded(
-                  child: InkWell(
-                    onTap: _pickDate,
-                    child: InputDecorator(
-                      decoration: const InputDecoration(labelText: 'Next Payment Date'),
-                      child: Text(
-                        _nextPaymentDate != null ? DateFormat('dd MMM yyyy').format(_nextPaymentDate!) : 'Select date',
-                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: InkWell(
+                  onTap: _pickDate,
+                  child: InputDecorator(
+                    decoration: const InputDecoration(labelText: 'Next Payment Date'),
+                    child: Text(
+                      _nextPaymentDate != null ? DateFormat('dd MMM yyyy').format(_nextPaymentDate!) : 'Select date',
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                ElevatedButton(onPressed: _confirmPayment, child: const Text('Is Paid?'),),
-              ],
-            ),
+              ),
+              const SizedBox(width: 12),
+              ElevatedButton(onPressed: _confirmPayment, child: const Text('Is Paid?')),
+            ],
           ),
           const SizedBox(height: 20),
           ElevatedButton(

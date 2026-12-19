@@ -7,6 +7,40 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// blocked            -> payment issue, cycle access blocked
 enum ClientStatus { pendingInfo, pendingConfirmation, active, blocked }
 
+enum ClientFilter {
+  all('All Clients'),
+  active('Active'),
+  dueSoon('Payment Due Soon'),
+  blocked('Blocked');
+
+  const ClientFilter(this.label);
+  final String label;
+
+  bool matches(ClientModel client, DateTime now) {
+    switch (this) {
+      case ClientFilter.all:
+        return true;
+      case ClientFilter.active:
+        return client.status == ClientStatus.active;
+      case ClientFilter.blocked:
+        return client.status == ClientStatus.blocked;
+      case ClientFilter.dueSoon:
+        final paymentDate = client.nextPaymentDate;
+        if (paymentDate == null) return false;
+        // Compare calendar dates so the time of day and DST do not affect
+        // which payments fall within the next three days.
+        final today = DateTime.utc(now.year, now.month, now.day);
+        final due = DateTime.utc(
+          paymentDate.year,
+          paymentDate.month,
+          paymentDate.day,
+        );
+        final days = due.difference(today).inDays;
+        return days >= 0 && days <= 3;
+    }
+  }
+}
+
 ClientStatus statusFromString(String? value) {
   switch (value) {
     case 'pendingConfirmation':
@@ -41,6 +75,7 @@ class ClientModel {
   final DateTime? nextPaymentDate;
   final ClientStatus status;
   final DateTime? createdAt;
+  final DateTime? infoUpdatedAt;
 
   ClientModel({
     required this.id,
@@ -61,6 +96,7 @@ class ClientModel {
     this.nextPaymentDate,
     this.status = ClientStatus.pendingInfo,
     this.createdAt,
+    this.infoUpdatedAt,
   });
 
   factory ClientModel.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -84,6 +120,7 @@ class ClientModel {
       nextPaymentDate: (data['nextPaymentDate'] as Timestamp?)?.toDate(),
       status: statusFromString(data['status']),
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      infoUpdatedAt: (data['infoUpdatedAt'] as Timestamp?)?.toDate(),
     );
   }
 
@@ -106,6 +143,7 @@ class ClientModel {
       'nextPaymentDate': nextPaymentDate != null ? Timestamp.fromDate(nextPaymentDate!) : null,
       'status': statusToString(status),
       'createdAt': createdAt != null ? Timestamp.fromDate(createdAt!) : FieldValue.serverTimestamp(),
+      if (infoUpdatedAt != null) 'infoUpdatedAt': Timestamp.fromDate(infoUpdatedAt!),
     };
   }
 
@@ -138,6 +176,7 @@ class ClientModel {
       nextPaymentDate: nextPaymentDate ?? this.nextPaymentDate,
       status: status ?? this.status,
       createdAt: createdAt,
+      infoUpdatedAt: infoUpdatedAt,
     );
   }
 }

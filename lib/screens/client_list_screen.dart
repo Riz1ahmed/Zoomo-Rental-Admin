@@ -3,22 +3,28 @@ import '../models/client_model.dart';
 import '../services/firestore_service.dart';
 import '../theme.dart';
 import 'client_detail_screen.dart';
+import 'create_client_screen.dart';
 
 class ClientListScreen extends StatefulWidget {
-  const ClientListScreen({super.key});
+  final ClientFilter initialFilter;
+
+  const ClientListScreen({super.key, this.initialFilter = ClientFilter.all});
 
   @override
   State<ClientListScreen> createState() => _ClientListScreenState();
 }
 
 class _ClientListScreenState extends State<ClientListScreen> {
-  final _firestore = FirestoreService();
+  late final _clients = FirestoreService().watchClients();
+  late ClientFilter _selectedFilter = widget.initialFilter;
   String _query = '';
 
   List<ClientModel> _filter(List<ClientModel> clients) {
-    if (_query.trim().isEmpty) return clients;
-    final q = _query.toLowerCase();
+    final q = _query.trim().toLowerCase();
+    final now = DateTime.now();
     return clients.where((c) {
+      if (!_selectedFilter.matches(c, now)) return false;
+      if (q.isEmpty) return true;
       return c.fullName.toLowerCase().contains(q) ||
           c.phone.toLowerCase().contains(q) ||
           c.bikeNumber.toLowerCase().contains(q) ||
@@ -55,7 +61,18 @@ class _ClientListScreenState extends State<ClientListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('All Clients')),
+      appBar: AppBar(
+        title: Text(_selectedFilter.label),
+        actions: [
+          IconButton(
+            tooltip: 'Create New Client',
+            icon: const Icon(Icons.person_add),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const CreateClientScreen()),
+            ),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(
@@ -68,10 +85,31 @@ class _ClientListScreenState extends State<ClientListScreen> {
               ),
             ),
           ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                for (final filter in ClientFilter.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(filter.label),
+                      selected: _selectedFilter == filter,
+                      onSelected: (_) => setState(() => _selectedFilter = filter),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
           Expanded(
             child: StreamBuilder<List<ClientModel>>(
-              stream: _firestore.watchClients(),
+              stream: _clients,
               builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(child: Text('Unable to load clients.'));
+                }
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
@@ -96,7 +134,7 @@ class _ClientListScreenState extends State<ClientListScreen> {
                         trailing: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
-                            color: _statusColor(c.status).withOpacity(0.15),
+                            color: _statusColor(c.status).withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(_statusLabel(c.status), style: TextStyle(color: _statusColor(c.status), fontSize: 12, fontWeight: FontWeight.w600)),

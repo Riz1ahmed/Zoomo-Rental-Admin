@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/firestore_service.dart';
 import '../theme.dart';
+import '../widgets/client_created_dialog.dart';
 
 class CreateClientScreen extends StatefulWidget {
   const CreateClientScreen({super.key});
@@ -20,16 +21,24 @@ class _CreateClientScreenState extends State<CreateClientScreen> {
   Future<void> _save() async {
     setState(() => _usernameTakenError = null);
     if (!_formKey.currentState!.validate()) return;
+    final username = _usernameCtrl.text.trim().toLowerCase();
+    final password = _passwordCtrl.text.trim();
     setState(() => _saving = true);
     try {
       await _firestore.createClient(
-        username: _usernameCtrl.text.trim().toLowerCase(),
-        password: _passwordCtrl.text.trim(),
+        username: username,
+        password: password,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Client created. Share the username and password with them.')),
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => ClientCreatedDialog(
+          username: username,
+          password: password,
+        ),
       );
+      if (!mounted) return;
       Navigator.of(context).pop();
     } on DuplicateClientUsernameException {
       if (!mounted) return;
@@ -41,6 +50,13 @@ class _CreateClientScreenState extends State<CreateClientScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  @override
+  void dispose() {
+    _usernameCtrl.dispose();
+    _passwordCtrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -58,6 +74,7 @@ class _CreateClientScreenState extends State<CreateClientScreen> {
             const SizedBox(height: 12),
             TextFormField(
               controller: _usernameCtrl,
+              enabled: !_saving,
               decoration: const InputDecoration(labelText: 'Username'),
               onChanged: (_) {
                 if (_usernameTakenError != null) {
@@ -65,13 +82,14 @@ class _CreateClientScreenState extends State<CreateClientScreen> {
                 }
               },
               validator: (v) {
-                if (v == null || v.trim().isEmpty) return 'Required';
-                return _usernameTakenError;
+                return FirestoreService.validateUsername(v) ??
+                    _usernameTakenError;
               },
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _passwordCtrl,
+              enabled: !_saving,
               decoration: const InputDecoration(labelText: 'Password'),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
