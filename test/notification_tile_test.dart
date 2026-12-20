@@ -32,8 +32,8 @@ void main() {
     expect(preview.maxLines, 1);
     expect(preview.overflow, TextOverflow.ellipsis);
     expect(tester.getSize(find.byType(Card)).height, lessThan(100));
-    expect(find.text('19 Dec 2026'), findsOneWidget);
-    expect(find.text('02:30 PM'), findsOneWidget);
+    expect(find.text('19/12/26'), findsOneWidget);
+    expect(find.text('14:30'), findsOneWidget);
     expect(find.byIcon(Icons.notifications_none), findsNothing);
 
     await tester.tap(find.text('Payment reminder'));
@@ -42,7 +42,7 @@ void main() {
         isTrue);
     expect(tester.widget<SelectableText>(find.byType(SelectableText)).data,
         message);
-    expect(find.text('19 Dec 2026, 02:30 PM'), findsOneWidget);
+    expect(find.text('19 Dec 2026, 14:30'), findsOneWidget);
 
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();

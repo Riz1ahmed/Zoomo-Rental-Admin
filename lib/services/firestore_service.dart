@@ -4,21 +4,55 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/client_model.dart';
 import '../models/client_notification.dart';
+import '../models/payment_confirmation.dart';
+import '../models/payment_record.dart';
 import 'notification_history_pager.dart';
+import 'bike_service.dart';
 
 class DuplicateClientUsernameException implements Exception {
   @override
   String toString() => 'A client with this username already exists.';
 }
 
+class PaymentDateChangedException implements Exception {
+  @override
+  String toString() =>
+      'The next payment date has changed. Please review it before confirming again.';
+}
+
+class PaymentAlreadyRecordedException extends PaymentDateChangedException {
+  @override
+  String toString() => 'Payment for this month has already been recorded.';
+}
+
+class PaymentConfirmationUncertainException implements Exception {
+  @override
+  String toString() =>
+      'Could not verify the payment confirmation. Check your connection and review the payment date before retrying.';
+}
+
+class PaymentHistoryPage {
+  final List<PaymentRecord> records;
+  final DocumentSnapshot<Map<String, dynamic>>? cursor;
+  final bool hasMore;
+
+  const PaymentHistoryPage({required this.records, this.cursor, this.hasMore = false});
+}
+
 /// All Firestore reads/writes go through here, so screens never touch
 /// FirebaseFirestore directly. Makes it trivial to change collection
 /// names or add caching later without hunting through every screen.
 class FirestoreService {
-  final _db = FirebaseFirestore.instance;
+  final FirebaseFirestore _db;
+
+  FirestoreService({FirebaseFirestore? firestore})
+      : _db = firestore ?? FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> get _clients => _db.collection('clients');
   CollectionReference<Map<String, dynamic>> get _admins => _db.collection('admins');
+  CollectionReference<Map<String, dynamic>> get _payments => _db.collection('payments');
+
+  BikeService get bikes => BikeService(_db);
 
   // ---------- Admin login ----------
   Future<bool> checkAdminCredentials(String username, String password) async {
@@ -109,6 +143,7 @@ class FirestoreService {
         'battery1': '',
         'battery2': '',
         'rentalAmount': '',
+        'showRentalAmount': false,
         'referrerName': '',
         'referrerPhone': '',
         'address': '',
@@ -144,18 +179,130 @@ class FirestoreService {
   }
 
   Future<void> deleteClient(String id) async {
-    await _clients.doc(id).delete();
+    await _db.runTransaction((tx) async {
+      final clientRef = _clients.doc(id);
+      final client = await tx.get(clientRef);
+      if (!client.exists) return;
+      final bikeId = BikeService.normalizeId(client.data()!['bikeNumber'] as String? ?? '');
+      final bikeRef = BikeService.validateId(bikeId) == null ? _db.collection('bikes').doc(bikeId) : null;
+      final bike = bikeRef == null ? null : await tx.get(bikeRef);
+      if (bike != null && bike.exists && bike.data()!['status'] == 'assigned') {
+        // Require an explicit inspection before reassigning a deleted client's bike.
+        tx.update(bikeRef!, {'status': 'busy', 'updatedAt': FieldValue.serverTimestamp()});
+      }
+      tx.delete(clientRef);
+    });
+  }
+
+  // ---------- Monthly rental payment ----------
+  Future<PaymentConfirmationResult> confirmPayment(
+    String clientId, DateTime expectedPaymentDate,
+  ) async {
+    final clientRef = _clients.doc(clientId);
+    final notificationRef = clientRef.collection('notifications').doc();
+    final billingMonth = PaymentRecord.monthKey(expectedPaymentDate);
+    final paymentRef = _payments.doc('${clientId}_$billingMonth');
+    PaymentConfirmationResult? prepared;
+
+    try {
+      return await _db.runTransaction((transaction) async {
+        final snapshot = await transaction.get(clientRef);
+        if (!snapshot.exists) throw StateError('Client account no longer exists.');
+        final client = ClientModel.fromDoc(snapshot);
+        final dueDate = client.nextPaymentDate;
+        if (dueDate == null || !dueDate.isAtSameMomentAs(expectedPaymentDate)) {
+          throw PaymentDateChangedException();
+        }
+        if ((await transaction.get(paymentRef)).exists) {
+          throw PaymentAlreadyRecordedException();
+        }
+
+        final result = PaymentConfirmationResult.forDueDate(dueDate, client.paymentDayOfMonth);
+        prepared = result;
+        // The payment record, due date advance and notification commit together.
+        // The deterministic payment ID also prevents a duplicate month.
+        transaction.update(clientRef, {
+          'nextPaymentDate': Timestamp.fromDate(result.nextPaymentDate),
+          'paymentDayOfMonth': result.paymentDayOfMonth,
+        });
+        transaction.set(paymentRef, {
+          'clientId': client.id,
+          'username': client.username,
+          'clientName': client.fullName,
+          'billingMonth': billingMonth,
+          'amount': client.rentalAmount,
+          'dueDate': Timestamp.fromDate(dueDate),
+          'nextPaymentDate': Timestamp.fromDate(result.nextPaymentDate),
+          'confirmedAt': FieldValue.serverTimestamp(),
+          'notificationId': notificationRef.id,
+        });
+        transaction.set(notificationRef, _notificationFields('Payment Confirmed', result.notificationMessage));
+        return result;
+      }, timeout: const Duration(seconds: 15), maxAttempts: 3)
+          .timeout(const Duration(seconds: 40));
+    } catch (error) {
+      // Check the notification written by this attempt if the server response
+      // was lost. Its existence proves the atomic transaction committed.
+      if (prepared != null) {
+        try {
+          final notification = await notificationRef.get(const GetOptions(source: Source.server))
+              .timeout(const Duration(seconds: 8));
+          if (notification.exists) return prepared!;
+        } catch (_) {
+          throw PaymentConfirmationUncertainException();
+        }
+      }
+      if (error is TimeoutException) throw PaymentConfirmationUncertainException();
+      rethrow;
+    }
+  }
+
+  /// Global history is paginated by billing month. A single client's history
+  /// is small (one record per month), so it can be sorted locally without a
+  /// composite index on client ID and billing month.
+  Future<PaymentHistoryPage> loadPaymentHistory({
+    String? clientId,
+    String? billingMonth,
+    DocumentSnapshot<Map<String, dynamic>>? cursor,
+    int limit = 30,
+  }) async {
+    Query<Map<String, dynamic>> query = _payments;
+    if (clientId != null) query = query.where('clientId', isEqualTo: clientId);
+    if (billingMonth != null) query = query.where('billingMonth', isEqualTo: billingMonth);
+
+    if (clientId != null) {
+      final snapshot = await query.get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 20));
+      final records = snapshot.docs.map(PaymentRecord.fromDoc).toList()
+        ..sort(PaymentRecord.newestFirst);
+      return PaymentHistoryPage(records: records);
+    }
+
+    query = query.orderBy('billingMonth', descending: true);
+    if (cursor != null) query = query.startAfterDocument(cursor);
+    final snapshot = await query.limit(limit + 1).get(const GetOptions(source: Source.server))
+        .timeout(const Duration(seconds: 20));
+    final docs = snapshot.docs.take(limit).toList();
+    final records = docs.map(PaymentRecord.fromDoc).toList()
+      ..sort(PaymentRecord.newestFirst);
+    return PaymentHistoryPage(
+      records: records,
+      cursor: docs.isEmpty ? null : docs.last,
+      hasMore: snapshot.docs.length > limit,
+    );
   }
 
   // ---------- Notifications (per client) ----------
   Future<void> sendNotification(String clientId, String title, String message) async {
-    await _clients.doc(clientId).collection('notifications').add({
+    await _clients.doc(clientId).collection('notifications').add(_notificationFields(title, message));
+  }
+
+  Map<String, dynamic> _notificationFields(String title, String message) => {
       'title': title,
       'message': message,
       'createdAt': FieldValue.serverTimestamp(),
       'read': false,
-    });
-  }
+    };
 
   Stream<List<Map<String, dynamic>>> watchNotifications(String clientId) {
     return _clients

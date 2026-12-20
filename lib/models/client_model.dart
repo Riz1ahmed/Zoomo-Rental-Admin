@@ -66,6 +66,7 @@ class ClientModel {
   final String battery1;
   final String battery2;
   final String rentalAmount;
+  final bool showRentalAmount;
   final String referrerName;
   final String referrerPhone;
   final String address;
@@ -73,6 +74,7 @@ class ClientModel {
   final String recepisseUrl;
   final String domicileUrl;
   final DateTime? nextPaymentDate;
+  final int? paymentDayOfMonth;
   final ClientStatus status;
   final DateTime? createdAt;
   final DateTime? infoUpdatedAt;
@@ -87,6 +89,7 @@ class ClientModel {
     this.battery1 = '',
     this.battery2 = '',
     this.rentalAmount = '',
+    this.showRentalAmount = false,
     this.referrerName = '',
     this.referrerPhone = '',
     this.address = '',
@@ -94,6 +97,7 @@ class ClientModel {
     this.recepisseUrl = '',
     this.domicileUrl = '',
     this.nextPaymentDate,
+    this.paymentDayOfMonth,
     this.status = ClientStatus.pendingInfo,
     this.createdAt,
     this.infoUpdatedAt,
@@ -111,6 +115,7 @@ class ClientModel {
       battery1: data['battery1'] ?? '',
       battery2: data['battery2'] ?? '',
       rentalAmount: data['rentalAmount'] ?? '',
+      showRentalAmount: data['showRentalAmount'] == true,
       referrerName: data['referrerName'] ?? '',
       referrerPhone: data['referrerPhone'] ?? '',
       address: data['address'] ?? '',
@@ -118,6 +123,7 @@ class ClientModel {
       recepisseUrl: data['recepisseUrl'] ?? '',
       domicileUrl: data['domicileUrl'] ?? '',
       nextPaymentDate: (data['nextPaymentDate'] as Timestamp?)?.toDate(),
+      paymentDayOfMonth: data['paymentDayOfMonth'] as int?,
       status: statusFromString(data['status']),
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
       infoUpdatedAt: (data['infoUpdatedAt'] as Timestamp?)?.toDate(),
@@ -134,6 +140,7 @@ class ClientModel {
       'battery1': battery1,
       'battery2': battery2,
       'rentalAmount': rentalAmount,
+      'showRentalAmount': showRentalAmount,
       'referrerName': referrerName,
       'referrerPhone': referrerPhone,
       'address': address,
@@ -141,6 +148,7 @@ class ClientModel {
       'recepisseUrl': recepisseUrl,
       'domicileUrl': domicileUrl,
       'nextPaymentDate': nextPaymentDate != null ? Timestamp.fromDate(nextPaymentDate!) : null,
+      if (paymentDayOfMonth != null) 'paymentDayOfMonth': paymentDayOfMonth,
       'status': statusToString(status),
       'createdAt': createdAt != null ? Timestamp.fromDate(createdAt!) : FieldValue.serverTimestamp(),
       if (infoUpdatedAt != null) 'infoUpdatedAt': Timestamp.fromDate(infoUpdatedAt!),
@@ -154,10 +162,12 @@ class ClientModel {
     String? battery1,
     String? battery2,
     String? rentalAmount,
+    bool? showRentalAmount,
     String? referrerName,
     String? referrerPhone,
     String? address,
     DateTime? nextPaymentDate,
+    int? paymentDayOfMonth,
     ClientStatus? status,
   }) {
     return ClientModel(
@@ -170,10 +180,15 @@ class ClientModel {
       battery1: battery1 ?? this.battery1,
       battery2: battery2 ?? this.battery2,
       rentalAmount: rentalAmount ?? this.rentalAmount,
+      showRentalAmount: showRentalAmount ?? this.showRentalAmount,
       referrerName: referrerName ?? this.referrerName,
       referrerPhone: referrerPhone ?? this.referrerPhone,
       address: address ?? this.address,
+      passportUrl: passportUrl,
+      recepisseUrl: recepisseUrl,
+      domicileUrl: domicileUrl,
       nextPaymentDate: nextPaymentDate ?? this.nextPaymentDate,
+      paymentDayOfMonth: paymentDayOfMonth ?? this.paymentDayOfMonth,
       status: status ?? this.status,
       createdAt: createdAt,
       infoUpdatedAt: infoUpdatedAt,

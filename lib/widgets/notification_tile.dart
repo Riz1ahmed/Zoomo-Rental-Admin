@@ -17,7 +17,7 @@ class NotificationTile extends StatelessWidget {
   void _showDetails(BuildContext context, DateTime? timestamp) {
     final sentAt = timestamp == null
         ? 'Time unavailable'
-        : DateFormat('dd MMM yyyy, hh:mm a').format(timestamp);
+        : DateFormat('dd MMM yyyy, HH:mm').format(timestamp);
 
     showDialog<void>(
       context: context,
@@ -55,9 +55,9 @@ class NotificationTile extends StatelessWidget {
     final timestamp = notification.createdAt?.toDate();
     final date = timestamp == null
         ? 'No date'
-        : DateFormat('dd MMM yyyy').format(timestamp);
+        : DateFormat('dd/MM/yy').format(timestamp);
     final time =
-        timestamp == null ? null : DateFormat('hh:mm a').format(timestamp);
+        timestamp == null ? null : DateFormat('HH:mm').format(timestamp);
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -68,24 +68,36 @@ class NotificationTile extends StatelessWidget {
           child: Row(
             children: [
               SizedBox(
-                width: 84,
+                width: 64,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Text(date,
-                        style: const TextStyle(
-                            fontSize: 11, color: AppColors.textSecondary)),
-                    if (time != null) ...[
-                      const SizedBox(height: 2),
-                      Text(time,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(date,
+                          maxLines: 1,
                           style: const TextStyle(
                               fontSize: 12, color: AppColors.textSecondary)),
+                    ),
+                    if (time != null) ...[
+                      const SizedBox(height: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(time,
+                            maxLines: 1,
+                            style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary)),
+                      ),
                     ],
                   ],
                 ),
               ),
               const SizedBox(width: 8),
+              Container(width: 1, height: 36, color: AppColors.border),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

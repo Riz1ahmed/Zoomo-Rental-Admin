@@ -17,6 +17,34 @@ service cloud.firestore {
       }
     }
 
+    match /payments/{paymentId} {
+      // Payment records are global and append-only. A record must accompany
+      // the matching client's due-date advance in the same transaction.
+      function validPayment() {
+        let payment = request.resource.data;
+        let clientPath = /databases/$(database)/documents/clients/$(payment.clientId);
+        return payment.clientId is string
+          && payment.username is string
+          && payment.clientName is string
+          && payment.billingMonth is string
+          && payment.billingMonth.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+          && paymentId == payment.clientId + '_' + payment.billingMonth
+          && payment.amount is string
+          && payment.dueDate is timestamp
+          && payment.nextPaymentDate is timestamp
+          && payment.nextPaymentDate > payment.dueDate
+          && payment.confirmedAt == request.time
+          && payment.notificationId is string
+          && get(clientPath).data.username == payment.username
+          && get(clientPath).data.nextPaymentDate == payment.dueDate
+          && getAfter(clientPath).data.nextPaymentDate == payment.nextPaymentDate;
+      }
+
+      allow read: if true;
+      allow create: if validPayment();
+      allow update, delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
