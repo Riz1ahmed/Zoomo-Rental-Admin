@@ -17,6 +17,11 @@ service cloud.firestore {
       }
     }
 
+    // Bike access follows the existing development-only client access policy.
+    match /bikes/{bikeId} {
+      allow read, write: if true;
+    }
+
     match /payments/{paymentId} {
       // Payment records are global and append-only. A record must accompany
       // the matching client's due-date advance in the same transaction.

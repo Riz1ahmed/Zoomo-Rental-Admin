@@ -193,6 +193,17 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     }
   }
 
+  Future<void> _openBikeDetails() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) =>
+      BikeDetailScreen(bikeId: _client!.bikeNumber, firestore: _firestore)));
+    try {
+      final latest = await _firestore.getClient(widget.clientId).timeout(const Duration(seconds: 15));
+      if (mounted && latest != null) setState(() => _client = _client!.copyWith(bikeNumber: latest.bikeNumber));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to refresh bike. Please reopen the client.')));
+    }
+  }
+
   Future<void> _changeBike({bool returnOnly = false}) async {
     if (_busy) return;
     setState(() => _saving = true);
@@ -280,8 +291,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
               if (client.bikeNumber.isEmpty) const Text('No bike assigned')
               else TextButton.icon(
                 icon: const Icon(Icons.pedal_bike), label: Text(client.bikeNumber),
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) =>
-                  BikeDetailScreen(bikeId: client.bikeNumber, firestore: _firestore))),
+                onPressed: _openBikeDetails,
               ),
               Wrap(spacing: 8, children: [
                 OutlinedButton(onPressed: _busy ? null : () => _changeBike(),

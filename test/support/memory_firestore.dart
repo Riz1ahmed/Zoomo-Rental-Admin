@@ -1,0 +1,172 @@
+// Test-only doubles record transaction operations without writing to Firebase.
+// ignore_for_file: subtype_of_sealed_class
+
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+class MemoryFirestore implements FirebaseFirestore {
+  final documents = <String, Map<String, dynamic>>{};
+  int transactionWrites = 0;
+  bool loseAcknowledgement = false;
+  int _nextId = 0;
+  void Function()? beforeTransaction;
+
+  @override
+  CollectionReference<Map<String, dynamic>> collection(String collectionPath) =>
+      MemoryCollection(this, collectionPath);
+
+  @override
+  Future<T> runTransaction<T>(
+    TransactionHandler<T> transactionHandler, {
+    Duration timeout = const Duration(seconds: 30),
+    int maxAttempts = 5,
+  }) async {
+    final hook = beforeTransaction;
+    beforeTransaction = null;
+    hook?.call();
+    final transaction = MemoryTransaction(this);
+    final result = await transactionHandler(transaction);
+    documents.addAll(transaction.writes);
+    for (final path in transaction.deleted) {
+      documents.remove(path);
+    }
+    transactionWrites += transaction.writes.length;
+    if (loseAcknowledgement) {
+      throw TimeoutException('Test lost confirmation response');
+    }
+    return result;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class MemoryCollection implements CollectionReference<Map<String, dynamic>> {
+  final MemoryFirestore database;
+  @override
+  final String path;
+
+  MemoryCollection(this.database, this.path);
+
+  @override
+  DocumentReference<Map<String, dynamic>> doc([String? path]) =>
+      MemoryReference(database,
+          '${this.path}/${path ?? 'notification-${database._nextId++}'}');
+
+  @override
+  Future<QuerySnapshot<Map<String, dynamic>>> get(
+          [GetOptions? options]) async =>
+      MemoryQuerySnapshot(database.documents.entries
+          .where((entry) =>
+              entry.key.startsWith('$path/') &&
+              entry.key.split('/').length == path.split('/').length + 1)
+          .map((entry) => MemoryQueryDocument(database, entry.key, entry.value))
+          .toList());
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class MemoryReference implements DocumentReference<Map<String, dynamic>> {
+  final MemoryFirestore database;
+  @override
+  final String path;
+
+  MemoryReference(this.database, this.path);
+
+  @override
+  String get id => path.split('/').last;
+
+  @override
+  CollectionReference<Map<String, dynamic>> collection(String collectionPath) =>
+      MemoryCollection(database, '$path/$collectionPath');
+
+  @override
+  Future<DocumentSnapshot<Map<String, dynamic>>> get(
+          [GetOptions? options]) async =>
+      MemorySnapshot(id, database.documents[path]);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class MemorySnapshot implements DocumentSnapshot<Map<String, dynamic>> {
+  @override
+  final String id;
+  final Map<String, dynamic>? _data;
+
+  MemorySnapshot(this.id, this._data);
+
+  @override
+  bool get exists => _data != null;
+
+  @override
+  Map<String, dynamic>? data() => _data;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class MemoryTransaction implements Transaction {
+  final MemoryFirestore database;
+  final writes = <String, Map<String, dynamic>>{};
+
+  MemoryTransaction(this.database);
+
+  @override
+  Future<DocumentSnapshot<T>> get<T extends Object?>(
+          DocumentReference<T> documentReference) async =>
+      MemorySnapshot(
+              documentReference.id, database.documents[documentReference.path])
+          as DocumentSnapshot<T>;
+
+  @override
+  Transaction update(
+      DocumentReference documentReference, Map<String, dynamic> data) {
+    writes[documentReference.path] = {
+      ...database.documents[documentReference.path]!,
+      ...data
+    };
+    return this;
+  }
+
+  @override
+  Transaction delete(DocumentReference documentReference) {
+    deleted.add(documentReference.path);
+    return this;
+  }
+
+  final deleted = <String>[];
+
+  @override
+  Transaction set<T>(DocumentReference<T> documentReference, T data,
+      [SetOptions? options]) {
+    writes[documentReference.path] = data as Map<String, dynamic>;
+    return this;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class MemoryQuerySnapshot implements QuerySnapshot<Map<String, dynamic>> {
+  @override
+  final List<QueryDocumentSnapshot<Map<String, dynamic>>> docs;
+  MemoryQuerySnapshot(this.docs);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class MemoryQueryDocument extends MemorySnapshot
+    implements QueryDocumentSnapshot<Map<String, dynamic>> {
+  final MemoryFirestore database;
+  final String path;
+  MemoryQueryDocument(this.database, this.path, Map<String, dynamic> data)
+      : super(path.split('/').last, data);
+  @override
+  Map<String, dynamic> data() => super.data()!;
+  @override
+  DocumentReference<Map<String, dynamic>> get reference =>
+      MemoryReference(database, path);
+}

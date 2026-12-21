@@ -8,6 +8,7 @@ import '../models/payment_confirmation.dart';
 import '../models/payment_record.dart';
 import 'notification_history_pager.dart';
 import 'bike_service.dart';
+import '../models/bike.dart';
 
 class DuplicateClientUsernameException implements Exception {
   @override
@@ -186,9 +187,9 @@ class FirestoreService {
       final bikeId = BikeService.normalizeId(client.data()!['bikeNumber'] as String? ?? '');
       final bikeRef = BikeService.validateId(bikeId) == null ? _db.collection('bikes').doc(bikeId) : null;
       final bike = bikeRef == null ? null : await tx.get(bikeRef);
-      if (bike != null && bike.exists && bike.data()!['status'] == 'assigned') {
+      if (bike != null && bike.exists && Bike.normalizeStatus(bike.data()!['status'] as String?) == 'rented') {
         // Require an explicit inspection before reassigning a deleted client's bike.
-        tx.update(bikeRef!, {'status': 'busy', 'updatedAt': FieldValue.serverTimestamp()});
+        tx.update(bikeRef!, {'status': 'unavailable', 'updatedAt': FieldValue.serverTimestamp()});
       }
       tx.delete(clientRef);
     });

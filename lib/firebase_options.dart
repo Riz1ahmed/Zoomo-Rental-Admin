@@ -54,7 +54,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyBbGooOplStWW6z9-6lChIlB3ARKhizCak',
-    appId: '1:996921107284:android:676584f31f3353fe971ec1',
+    appId: '1:996921107284:android:037d088c1c7b9648971ec1',
     messagingSenderId: '996921107284',
     projectId: 'zoomo-bike-rental',
     storageBucket: 'zoomo-bike-rental.firebasestorage.app',

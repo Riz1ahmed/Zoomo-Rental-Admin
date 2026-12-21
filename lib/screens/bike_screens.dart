@@ -7,10 +7,118 @@ import '../services/firestore_service.dart';
 import 'client_detail_screen.dart';
 
 String bikeStatusLabel(String status) => switch (status) {
-      'free' => 'Free',
-      'assigned' => 'Assigned',
-      _ => 'Busy',
+      'available' => 'Available',
+      'rented' => 'Rented',
+      'sold' => 'Sold',
+      _ => 'Unavailable',
     };
+
+class BikeStatusBadge extends StatelessWidget {
+  final String status;
+  const BikeStatusBadge({super.key, required this.status});
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (status) {
+      'available' => Colors.green.shade800,
+      'unavailable' => Colors.amber.shade900,
+      'rented' => Colors.red.shade700,
+      _ => Colors.grey.shade700,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
+          borderRadius: BorderRadius.circular(9)),
+      child: Text(bikeStatusLabel(status),
+          style: TextStyle(
+              color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
+class BikeColorLabel extends StatelessWidget {
+  final String color;
+  const BikeColorLabel({super.key, required this.color});
+  @override
+  Widget build(BuildContext context) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+            width: 14,
+            height: 14,
+            decoration: BoxDecoration(
+                color: color == 'white' ? Colors.white : Colors.black,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.grey))),
+        const SizedBox(width: 6),
+        Text(color == 'white' ? 'White' : 'Black'),
+      ]);
+}
+
+Future<bool> confirmBikeDeletion(
+    BuildContext context, BikeService service, String id) async {
+  return await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => _DeleteBikeDialog(service: service, id: id)) ??
+      false;
+}
+
+class _DeleteBikeDialog extends StatefulWidget {
+  final BikeService service;
+  final String id;
+  const _DeleteBikeDialog({required this.service, required this.id});
+  @override
+  State<_DeleteBikeDialog> createState() => _DeleteBikeDialogState();
+}
+
+class _DeleteBikeDialogState extends State<_DeleteBikeDialog> {
+  bool _deleting = false;
+  String? _error;
+  @override
+  Widget build(BuildContext context) => PopScope(
+      canPop: !_deleting,
+      child: AlertDialog(
+        title: Text('Delete bike ${widget.id}?'),
+        content: SingleChildScrollView(
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+              const Text(
+                  'This bike will be permanently deleted and removed from any linked client. Payment and notification history will be kept.'),
+              if (_error != null)
+                Text(_error!, style: const TextStyle(color: Colors.red)),
+            ])),
+        actions: [
+          TextButton(
+              onPressed: _deleting ? null : () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: _deleting
+                  ? null
+                  : () async {
+                      setState(() {
+                        _deleting = true;
+                        _error = null;
+                      });
+                      try {
+                        await widget.service.deleteBike(widget.id);
+                        if (context.mounted) Navigator.pop(context, true);
+                      } catch (e) {
+                        if (mounted) {
+                          setState(() {
+                            _deleting = false;
+                            _error = '$e';
+                          });
+                        }
+                      }
+                    },
+              child: Text(_deleting ? 'Deleting…' : 'Delete',
+                  style: const TextStyle(color: Colors.red))),
+        ],
+      ));
+}
 
 class BikesScreen extends StatefulWidget {
   final FirestoreService firestore;
@@ -27,7 +135,7 @@ class _BikesScreenState extends State<BikesScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-            title: Text(widget.picking ? 'Choose a Free Bike' : 'Bikes'),
+            title: Text(widget.picking ? 'Choose an Available Bike' : 'Bikes'),
             actions: [
               if (!widget.picking)
                 IconButton(
@@ -53,7 +161,13 @@ class _BikesScreenState extends State<BikesScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Wrap(
                   spacing: 8,
-                  children: ['all', 'free', 'assigned', 'busy']
+                  children: [
+                    'all',
+                    'available',
+                    'rented',
+                    'unavailable',
+                    'sold'
+                  ]
                       .map((status) => ChoiceChip(
                             label: Text(status == 'all'
                                 ? 'All'
@@ -67,45 +181,41 @@ class _BikesScreenState extends State<BikesScreen> {
               child: StreamBuilder<List<Bike>>(
                   stream: _stream,
                   builder: (context, snapshot) {
-                    if (snapshot.hasError)
+                    if (snapshot.hasError) {
                       return const Center(
                           child: Text(
                               'Unable to load bikes. Check your connection.'));
-                    if (!snapshot.hasData)
+                    }
+                    if (!snapshot.hasData) {
                       return const Center(child: CircularProgressIndicator());
+                    }
                     final bikes = snapshot.data!
                         .where((bike) =>
                             (widget.picking
-                                ? bike.status == 'free'
+                                ? bike.status == 'available'
                                 : _status == 'all' || bike.status == _status) &&
                             (bike.id.contains(_search) ||
                                 bike.mainBatteryId
                                     .toUpperCase()
                                     .contains(_search)))
                         .toList();
-                    if (bikes.isEmpty)
+                    if (bikes.isEmpty) {
                       return Center(
                           child: Text(widget.picking
-                              ? 'No free bikes available.'
+                              ? 'No available bikes found.'
                               : 'No bikes found.'));
+                    }
                     return ListView.builder(
                         padding: const EdgeInsets.all(16),
                         itemCount: bikes.length,
                         itemBuilder: (context, index) {
                           final bike = bikes[index];
                           return Card(
-                              child: ListTile(
-                            leading: Icon(Icons.pedal_bike,
-                                color: bike.status == 'free'
-                                    ? Colors.green
-                                    : null),
-                            title: Text(bike.id),
-                            subtitle: Text(
-                                '${bike.color == 'white' ? 'White' : 'Black'} • Battery: ${bike.mainBatteryId}'),
-                            trailing: Text(bikeStatusLabel(bike.status)),
+                              child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
                             onTap: () {
                               if (widget.picking) {
-                                Navigator.of(context).pop(bike);
+                                Navigator.pop(context, bike);
                                 return;
                               }
                               Navigator.of(context).push(MaterialPageRoute(
@@ -113,6 +223,48 @@ class _BikesScreenState extends State<BikesScreen> {
                                       bikeId: bike.id,
                                       firestore: widget.firestore)));
                             },
+                            child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(children: [
+                                      const Icon(Icons.pedal_bike, size: 22),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                          child: Text(bike.id,
+                                              style: const TextStyle(
+                                                  fontWeight:
+                                                      FontWeight.w600))),
+                                      if (!widget.picking)
+                                        PopupMenuButton<String>(
+                                          tooltip: 'Bike actions',
+                                          itemBuilder: (_) => const [
+                                            PopupMenuItem(
+                                                value: 'delete',
+                                                child: Text('Delete Bike'))
+                                          ],
+                                          onSelected: (_) async {
+                                            await confirmBikeDeletion(
+                                                context,
+                                                widget.firestore.bikes,
+                                                bike.id);
+                                          },
+                                        ),
+                                    ]),
+                                    Wrap(
+                                        spacing: 12,
+                                        runSpacing: 8,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          BikeColorLabel(color: bike.color),
+                                          BikeStatusBadge(status: bike.status)
+                                        ]),
+                                    const SizedBox(height: 8),
+                                    Text('Battery: ${bike.mainBatteryId}'),
+                                  ],
+                                )),
                           ));
                         });
                   })),
@@ -138,26 +290,29 @@ class _BikeDetailScreenState extends State<BikeDetailScreen> {
         body: StreamBuilder<Bike?>(
             stream: _bike,
             builder: (context, snapshot) {
-              if (snapshot.hasError)
+              if (snapshot.hasError) {
                 return const Center(
                     child: Text('Unable to load bike details.'));
-              if (snapshot.connectionState == ConnectionState.waiting)
+              }
+              if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Center(child: CircularProgressIndicator());
+              }
               final bike = snapshot.data;
-              if (bike == null)
+              if (bike == null) {
                 return const Center(
                     child: Padding(
                         padding: EdgeInsets.all(24),
                         child: Text(
                             'Bike details not added yet. You can assign a new bike from the client screen.')));
+              }
               return ListView(padding: const EdgeInsets.all(16), children: [
                 ListTile(
                     title: const Text('Bike ID'),
                     subtitle: Text(bike.id),
-                    trailing: Text(bikeStatusLabel(bike.status))),
+                    trailing: BikeStatusBadge(status: bike.status)),
                 ListTile(
                     title: const Text('Color'),
-                    subtitle: Text(bike.color == 'white' ? 'White' : 'Black')),
+                    subtitle: BikeColorLabel(color: bike.color)),
                 ListTile(
                     title: const Text('Main Battery ID'),
                     subtitle: Text(bike.mainBatteryId)),
@@ -171,20 +326,33 @@ class _BikeDetailScreenState extends State<BikeDetailScreen> {
                         MaterialPageRoute(
                             builder: (_) => BikeEditorScreen(
                                 service: widget.firestore.bikes, bike: bike)))),
-                if (bike.status == 'assigned') ...[
+                TextButton.icon(
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Delete Bike'),
+                  style: TextButton.styleFrom(foregroundColor: Colors.red),
+                  onPressed: () async {
+                    final deleted = await confirmBikeDeletion(
+                        context, widget.firestore.bikes, bike.id);
+                    if (deleted && context.mounted) Navigator.pop(context);
+                  },
+                ),
+                if (bike.status == 'rented') ...[
                   const SizedBox(height: 16),
                   Text('Assigned Client',
                       style: Theme.of(context).textTheme.titleMedium),
                   StreamBuilder<List<ClientModel>>(
                       stream: _clients,
                       builder: (context, clients) {
-                        if (clients.hasError)
+                        if (clients.hasError) {
                           return const Text('Unable to load assigned client.');
-                        if (!clients.hasData)
+                        }
+                        if (!clients.hasData) {
                           return const Center(
                               child: CircularProgressIndicator());
-                        if (clients.data!.isEmpty)
+                        }
+                        if (clients.data!.isEmpty) {
                           return const Text('No linked client found.');
+                        }
                         return Column(
                             children: clients.data!
                                 .map((client) => ListTile(
@@ -224,7 +392,7 @@ class _BikeEditorScreenState extends State<BikeEditorScreen> {
       TextEditingController(text: widget.bike?.mainBatteryId ?? '');
   late final _notes = TextEditingController(text: widget.bike?.notes ?? '');
   late String _color = widget.bike?.color ?? 'black';
-  late String _status = widget.bike?.status ?? 'free';
+  late String _status = widget.bike?.status ?? 'available';
   bool _saving = false;
   String? _availability;
   bool? _available;
@@ -248,13 +416,14 @@ class _BikeEditorScreenState extends State<BikeEditorScreen> {
         setState(() {
           _available = available;
           _availability = available
-              ? 'Available'
+              ? 'ID available'
               : 'Already exists. Please use a different ID.';
         });
       } catch (_) {
-        if (mounted && check == _check)
+        if (mounted && check == _check) {
           setState(() => _availability =
               'Could not check availability. Check your connection.');
+        }
       }
     });
   }
@@ -328,6 +497,7 @@ class _BikeEditorScreenState extends State<BikeEditorScreen> {
                                     : null))),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: _color,
                   decoration: const InputDecoration(labelText: 'Color'),
                   items: const [
@@ -347,18 +517,22 @@ class _BikeEditorScreenState extends State<BikeEditorScreen> {
                       ? 'Required'
                       : null),
               const SizedBox(height: 16),
-              if (_status == 'assigned')
+              if (_status == 'rented')
                 const ListTile(
-                    title: Text('Status: Assigned'),
+                    title: Text('Status: Rented'),
                     subtitle: Text(
                         'Change or return this bike from the client screen.'))
               else
                 DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: _status,
                     decoration: const InputDecoration(labelText: 'Status'),
                     items: const [
-                      DropdownMenuItem(value: 'free', child: Text('Free')),
-                      DropdownMenuItem(value: 'busy', child: Text('Busy'))
+                      DropdownMenuItem(
+                          value: 'available', child: Text('Available')),
+                      DropdownMenuItem(
+                          value: 'unavailable', child: Text('Unavailable')),
+                      DropdownMenuItem(value: 'sold', child: Text('Sold'))
                     ],
                     onChanged: _saving
                         ? null
@@ -410,7 +584,7 @@ class _BikeChangeDialog extends StatefulWidget {
 }
 
 class _BikeChangeDialogState extends State<_BikeChangeDialog> {
-  String _returnedStatus = 'free';
+  String _returnedStatus = 'available';
   bool _saving = false;
   String? _error;
   @override
@@ -432,14 +606,16 @@ class _BikeChangeDialogState extends State<_BikeChangeDialog> {
                 const SizedBox(height: 16),
                 Text('Returned bike: ${widget.client.bikeNumber}'),
                 DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: _returnedStatus,
                     decoration: const InputDecoration(
                         labelText: 'Returned bike status'),
                     items: const [
                       DropdownMenuItem(
-                          value: 'free', child: Text('Free — available')),
+                          value: 'available', child: Text('Available')),
                       DropdownMenuItem(
-                          value: 'busy', child: Text('Busy — unavailable'))
+                          value: 'unavailable', child: Text('Unavailable')),
+                      DropdownMenuItem(value: 'sold', child: Text('Sold'))
                     ],
                     onChanged: _saving
                         ? null
@@ -472,11 +648,12 @@ class _BikeChangeDialogState extends State<_BikeChangeDialog> {
                             returnedStatus: _returnedStatus);
                         if (context.mounted) Navigator.of(context).pop(true);
                       } catch (e) {
-                        if (mounted)
+                        if (mounted) {
                           setState(() {
                             _error = '$e';
                             _saving = false;
                           });
+                        }
                       }
                     },
               child: Text(_saving ? 'Saving…' : 'Confirm')),

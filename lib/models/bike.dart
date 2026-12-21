@@ -1,6 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class Bike {
+  static String normalizeStatus(String? status) => switch (status) {
+        'free' || 'available' => 'available',
+        'assigned' || 'rented' => 'rented',
+        'sold' => 'sold',
+        _ => 'unavailable',
+      };
+
   final String id;
   final String color;
   final String mainBatteryId;
@@ -20,7 +27,7 @@ class Bike {
         id: doc.id,
         color: data['color'] ?? 'black',
         mainBatteryId: data['mainBatteryId'] ?? '',
-        status: data['status'] ?? 'busy',
+        status: normalizeStatus(data['status'] as String?),
         notes: data['notes'] ?? '');
   }
 }

@@ -58,9 +58,9 @@ class BikeService {
   void _validateDetails(String color, String battery, String status) {
     if (!['black', 'white'].contains(color) ||
         battery.trim().isEmpty ||
-        !['free', 'busy'].contains(status)) {
+        !['available', 'unavailable', 'sold'].contains(status)) {
       throw const BikeException(
-          'Choose a color, enter the main battery ID and select Free or Busy.');
+          'Choose a color, enter the main battery ID and select Available, Unavailable or Sold.');
     }
   }
 
@@ -100,7 +100,7 @@ class BikeService {
       tx.set(ref, {
         'color': color,
         'mainBatteryId': mainBatteryId.trim(),
-        'status': assigned ? 'assigned' : status,
+        'status': assigned ? 'rented' : status,
         'notes': notes.trim(),
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp()
@@ -115,21 +115,22 @@ class BikeService {
       required String status,
       required String notes}) async {
     _validateDetails(
-        color, mainBatteryId, status == 'assigned' ? 'free' : status);
+        color, mainBatteryId, status == 'rented' ? 'available' : status);
     await db.runTransaction((tx) async {
       final ref = _bikes.doc(original.id);
       final doc = await tx.get(ref);
       if (!doc.exists) throw const BikeException('Bike no longer exists.');
       final current = doc.data()!;
-      if (current['status'] != original.status ||
+      if (Bike.normalizeStatus(current['status'] as String?) !=
+              original.status ||
           current['color'] != original.color ||
           current['mainBatteryId'] != original.mainBatteryId ||
           (current['notes'] ?? '') != original.notes) {
         throw const BikeException(
             'Bike details changed. Reopen this screen and try again.');
       }
-      if ((original.status == 'assigned' && status != 'assigned') ||
-          (original.status != 'assigned' && status == 'assigned')) {
+      if ((original.status == 'rented' && status != 'rented') ||
+          (original.status != 'rented' && status == 'rented')) {
         throw const BikeException(
             'Use the client screen to assign or return a bike.');
       }
@@ -143,28 +144,75 @@ class BikeService {
     }, timeout: const Duration(seconds: 20), maxAttempts: 3);
   }
 
+  /// Read the bike before discovering references, then verify its version in
+  /// the transaction. A concurrent assignment changes updatedAt and forces
+  /// the admin to retry instead of leaving a newly assigned client behind.
+  Future<void> deleteBike(String id) async {
+    id = normalizeId(id);
+    if (validateId(id) != null) throw const BikeException('Invalid bike ID.');
+    final ref = _bikes.doc(id);
+    final before = await ref
+        .get(const GetOptions(source: Source.server))
+        .timeout(const Duration(seconds: 15));
+    final clients = await _clients
+        .get(const GetOptions(source: Source.server))
+        .timeout(const Duration(seconds: 15));
+    final matches = clients.docs
+        .where((doc) =>
+            normalizeId(doc.data()['bikeNumber'] as String? ?? '') == id)
+        .toList();
+    if (matches.length > 450) {
+      throw const BikeException(
+          'Too many linked clients. Please contact support before deleting this bike.');
+    }
+    await db.runTransaction((tx) async {
+      final current = await tx.get(ref);
+      if (current.exists != before.exists ||
+          current.data()?['updatedAt'] != before.data()?['updatedAt'] ||
+          current.data()?['status'] != before.data()?['status']) {
+        throw const BikeException(
+            'This bike changed while deleting. Review the bike and try again.');
+      }
+      final linked = <DocumentReference<Map<String, dynamic>>>[];
+      for (final match in matches) {
+        final client = await tx.get(match.reference);
+        if (client.exists &&
+            normalizeId(client.data()!['bikeNumber'] as String? ?? '') == id) {
+          linked.add(match.reference);
+        }
+      }
+      for (final clientRef in linked) {
+        tx.update(clientRef, {'bikeNumber': ''});
+      }
+      if (current.exists) tx.delete(ref);
+    }, timeout: const Duration(seconds: 20), maxAttempts: 3);
+  }
+
   Future<void> changeBike(
       {required String clientId,
       required String expectedOldId,
       required String newId,
       required String returnedStatus}) async {
-    if (!['free', 'busy'].contains(returnedStatus)) {
-      throw const BikeException('Choose Free or Busy for the returned bike.');
+    if (!['available', 'unavailable', 'sold'].contains(returnedStatus)) {
+      throw const BikeException(
+          'Choose Available, Unavailable or Sold for the returned bike.');
     }
     final targetId = normalizeId(newId);
     if (targetId.isNotEmpty && validateId(targetId) != null) {
       throw const BikeException('Invalid bike ID.');
     }
     final oldId = normalizeId(expectedOldId);
-    if (oldId == targetId)
+    if (oldId == targetId) {
       throw const BikeException('Please select a different bike.');
+    }
     final clientRef = _clients.doc(clientId);
     final notificationRef = clientRef.collection('notifications').doc();
     try {
       await db.runTransaction((tx) async {
         final client = await tx.get(clientRef);
-        if (!client.exists)
+        if (!client.exists) {
           throw const BikeException('Client no longer exists.');
+        }
         if ((client.data()!['bikeNumber'] ?? '') != expectedOldId) {
           throw const BikeException(
               'This client’s bike changed. Reopen the client and try again.');
@@ -174,7 +222,8 @@ class BikeService {
         if (targetRef != null &&
             (target == null ||
                 !target.exists ||
-                target.data()!['status'] != 'free')) {
+                Bike.normalizeStatus(target.data()!['status'] as String?) !=
+                    'available')) {
           throw const BikeException(
               'This bike is no longer available. Please choose another bike.');
         }
@@ -184,7 +233,8 @@ class BikeService {
         final old = oldRef == null ? null : await tx.get(oldRef);
         // Missing legacy bike documents can be replaced without a migration.
         if (old != null && old.exists) {
-          if (old.data()!['status'] != 'assigned') {
+          if (Bike.normalizeStatus(old.data()!['status'] as String?) !=
+              'rented') {
             throw const BikeException(
                 'The old bike’s status is inconsistent. Please review its details.');
           }
@@ -193,11 +243,10 @@ class BikeService {
             'updatedAt': FieldValue.serverTimestamp()
           });
         }
-        if (targetRef != null)
-          tx.update(targetRef, {
-            'status': 'assigned',
-            'updatedAt': FieldValue.serverTimestamp()
-          });
+        if (targetRef != null) {
+          tx.update(targetRef,
+              {'status': 'rented', 'updatedAt': FieldValue.serverTimestamp()});
+        }
         tx.update(clientRef, {'bikeNumber': targetId});
         final title = targetId.isEmpty
             ? 'Bike Returned'
@@ -226,7 +275,9 @@ class BikeService {
         if ((await notificationRef
                 .get(const GetOptions(source: Source.server))
                 .timeout(const Duration(seconds: 8)))
-            .exists) return;
+            .exists) {
+          return;
+        }
       } catch (_) {
         throw const BikeException(
             'Unable to verify the change. Check your connection and reopen the client before retrying.');

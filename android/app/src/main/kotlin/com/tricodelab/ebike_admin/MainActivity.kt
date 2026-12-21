@@ -1,4 +1,4 @@
-package com.example.ebike_admin
+package com.tricodelab.ebike_admin
 
 import io.flutter.embedding.android.FlutterActivity
 
