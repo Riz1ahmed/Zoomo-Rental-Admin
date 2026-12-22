@@ -29,10 +29,16 @@ class MemoryFirestore implements FirebaseFirestore {
     final result = await transactionHandler(transaction);
     // Resolve server timestamp sentinels like a committed Firestore snapshot.
     final now = Timestamp.now();
-    documents.addAll(transaction.writes.map((path, fields) => MapEntry(
-        path,
-        fields.map((key, value) =>
-            MapEntry(key, value is FieldValue ? now : value)))));
+    documents.addAll(
+      transaction.writes.map(
+        (path, fields) => MapEntry(
+          path,
+          fields.map(
+            (key, value) => MapEntry(key, value is FieldValue ? now : value),
+          ),
+        ),
+      ),
+    );
     for (final path in transaction.deleted) {
       documents.remove(path);
     }
@@ -56,18 +62,86 @@ class MemoryCollection implements CollectionReference<Map<String, dynamic>> {
 
   @override
   DocumentReference<Map<String, dynamic>> doc([String? path]) =>
-      MemoryReference(database,
-          '${this.path}/${path ?? 'notification-${database._nextId++}'}');
+      MemoryReference(
+        database,
+        '${this.path}/${path ?? 'notification-${database._nextId++}'}',
+      );
 
   @override
-  Future<QuerySnapshot<Map<String, dynamic>>> get(
-          [GetOptions? options]) async =>
-      MemoryQuerySnapshot(database.documents.entries
-          .where((entry) =>
+  Future<DocumentReference<Map<String, dynamic>>> add(
+    Map<String, dynamic> data,
+  ) async {
+    final ref = doc() as MemoryReference;
+    database.documents[ref.path] = data.map(
+      (key, value) =>
+          MapEntry(key, value is FieldValue ? Timestamp.now() : value),
+    );
+    return ref;
+  }
+
+  @override
+  Future<QuerySnapshot<Map<String, dynamic>>> get([
+    GetOptions? options,
+  ]) async => MemoryQuerySnapshot(
+    database.documents.entries
+        .where(
+          (entry) =>
               entry.key.startsWith('$path/') &&
-              entry.key.split('/').length == path.split('/').length + 1)
-          .map((entry) => MemoryQueryDocument(database, entry.key, entry.value))
-          .toList());
+              entry.key.split('/').length == path.split('/').length + 1,
+        )
+        .map((entry) => MemoryQueryDocument(database, entry.key, entry.value))
+        .toList(),
+  );
+
+  @override
+  Stream<QuerySnapshot<Map<String, dynamic>>> snapshots({
+    bool includeMetadataChanges = false,
+    ListenSource source = ListenSource.defaultSource,
+  }) => Stream.fromFuture(get());
+
+  @override
+  Query<Map<String, dynamic>> where(
+    Object field, {
+    Object? isEqualTo,
+    Object? isNotEqualTo,
+    Object? isLessThan,
+    Object? isLessThanOrEqualTo,
+    Object? isGreaterThan,
+    Object? isGreaterThanOrEqualTo,
+    Object? arrayContains,
+    Iterable<Object?>? arrayContainsAny,
+    Iterable<Object?>? whereIn,
+    Iterable<Object?>? whereNotIn,
+    bool? isNull,
+  }) => _MemoryEqualityQuery(this, field as String, isEqualTo);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+// Supports the equality/limit query used for username availability.
+class _MemoryEqualityQuery implements Query<Map<String, dynamic>> {
+  final MemoryCollection collection;
+  final String field;
+  final Object? expected;
+  final int? resultLimit;
+  _MemoryEqualityQuery(
+    this.collection,
+    this.field,
+    this.expected, [
+    this.resultLimit,
+  ]);
+  @override
+  Query<Map<String, dynamic>> limit(int limit) =>
+      _MemoryEqualityQuery(collection, field, expected, limit);
+  @override
+  Future<QuerySnapshot<Map<String, dynamic>>> get([GetOptions? options]) async {
+    final docs = (await collection.get(options)).docs
+        .where((doc) => doc.data()[field] == expected);
+    return MemoryQuerySnapshot(
+      (resultLimit == null ? docs : docs.take(resultLimit!)).toList(),
+    );
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -88,9 +162,16 @@ class MemoryReference implements DocumentReference<Map<String, dynamic>> {
       MemoryCollection(database, '$path/$collectionPath');
 
   @override
-  Future<DocumentSnapshot<Map<String, dynamic>>> get(
-          [GetOptions? options]) async =>
-      MemorySnapshot(id, database.documents[path]);
+  Future<DocumentSnapshot<Map<String, dynamic>>> get([
+    GetOptions? options,
+  ]) async => MemorySnapshot(id, database.documents[path]);
+
+  @override
+  Future<void> update(Map<Object, Object?> data) async {
+    database.documents[path]!.addAll(
+      data.map((key, value) => MapEntry(key as String, value)),
+    );
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -121,17 +202,20 @@ class MemoryTransaction implements Transaction {
 
   @override
   Future<DocumentSnapshot<T>> get<T extends Object?>(
-          DocumentReference<T> documentReference) async =>
-      MemorySnapshot(
-              documentReference.id, database.documents[documentReference.path])
-          as DocumentSnapshot<T>;
+    DocumentReference<T> documentReference,
+  ) async => MemorySnapshot(
+    documentReference.id,
+    database.documents[documentReference.path],
+  ) as DocumentSnapshot<T>;
 
   @override
   Transaction update(
-      DocumentReference documentReference, Map<String, dynamic> data) {
+    DocumentReference documentReference,
+    Map<String, dynamic> data,
+  ) {
     writes[documentReference.path] = {
       ...database.documents[documentReference.path]!,
-      ...data
+      ...data,
     };
     return this;
   }
@@ -145,8 +229,11 @@ class MemoryTransaction implements Transaction {
   final deleted = <String>[];
 
   @override
-  Transaction set<T>(DocumentReference<T> documentReference, T data,
-      [SetOptions? options]) {
+  Transaction set<T>(
+    DocumentReference<T> documentReference,
+    T data, [
+    SetOptions? options,
+  ]) {
     writes[documentReference.path] = data as Map<String, dynamic>;
     return this;
   }
@@ -168,7 +255,7 @@ class MemoryQueryDocument extends MemorySnapshot
   final MemoryFirestore database;
   final String path;
   MemoryQueryDocument(this.database, this.path, Map<String, dynamic> data)
-      : super(path.split('/').last, data);
+    : super(path.split('/').last, data);
   @override
   Map<String, dynamic> data() => super.data()!;
   @override

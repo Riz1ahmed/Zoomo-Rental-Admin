@@ -47,8 +47,10 @@ class _MemoryCollection implements CollectionReference<Map<String, dynamic>> {
 
   @override
   DocumentReference<Map<String, dynamic>> doc([String? path]) =>
-      _MemoryReference(database,
-          '${this.path}/${path ?? 'notification-${database._nextId++}'}');
+      _MemoryReference(
+        database,
+        '${this.path}/${path ?? 'notification-${database._nextId++}'}',
+      );
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -69,9 +71,9 @@ class _MemoryReference implements DocumentReference<Map<String, dynamic>> {
       _MemoryCollection(database, '$path/$collectionPath');
 
   @override
-  Future<DocumentSnapshot<Map<String, dynamic>>> get(
-          [GetOptions? options]) async =>
-      _MemorySnapshot(id, database.documents[path]);
+  Future<DocumentSnapshot<Map<String, dynamic>>> get([
+    GetOptions? options,
+  ]) async => _MemorySnapshot(id, database.documents[path]);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -102,24 +104,30 @@ class _MemoryTransaction implements Transaction {
 
   @override
   Future<DocumentSnapshot<T>> get<T extends Object?>(
-          DocumentReference<T> documentReference) async =>
-      _MemorySnapshot(
-              documentReference.id, database.documents[documentReference.path])
-          as DocumentSnapshot<T>;
+    DocumentReference<T> documentReference,
+  ) async => _MemorySnapshot(
+    documentReference.id,
+    database.documents[documentReference.path],
+  ) as DocumentSnapshot<T>;
 
   @override
   Transaction update(
-      DocumentReference documentReference, Map<String, dynamic> data) {
+    DocumentReference documentReference,
+    Map<String, dynamic> data,
+  ) {
     writes[documentReference.path] = {
       ...database.documents[documentReference.path]!,
-      ...data
+      ...data,
     };
     return this;
   }
 
   @override
-  Transaction set<T>(DocumentReference<T> documentReference, T data,
-      [SetOptions? options]) {
+  Transaction set<T>(
+    DocumentReference<T> documentReference,
+    T data, [
+    SetOptions? options,
+  ]) {
     writes[documentReference.path] = data as Map<String, dynamic>;
     return this;
   }
@@ -140,9 +148,7 @@ void main() {
       'nextPaymentDate': Timestamp.fromDate(due),
     };
 
-  test(
-      'One confirmation writes a global payment record, due date and notification',
-      () async {
+  test('One confirmation writes a global payment record, due date and notification', () async {
     final database = databaseWithClient();
     final service = FirestoreService(firestore: database);
     final result = await service.confirmPayment('example', due);
@@ -150,8 +156,10 @@ void main() {
     expect(result.nextPaymentDate, DateTime(2027, 2, 28));
     expect(database.transactionWrites, 3);
     final saved = database.documents['clients/example']!;
-    expect((saved['nextPaymentDate'] as Timestamp).toDate(),
-        DateTime(2027, 2, 28));
+    expect(
+      (saved['nextPaymentDate'] as Timestamp).toDate(),
+      DateTime(2027, 2, 28),
+    );
     expect(saved['paymentDayOfMonth'], 31);
     final payment = database.documents['payments/example_2027-01']!;
     expect(payment['clientId'], 'example');
@@ -160,59 +168,76 @@ void main() {
     expect(payment['billingMonth'], '2027-01');
     expect(payment['amount'], '150');
     expect((payment['dueDate'] as Timestamp).toDate(), due);
-    expect((payment['nextPaymentDate'] as Timestamp).toDate(),
-        DateTime(2027, 2, 28));
+    expect(
+      (payment['nextPaymentDate'] as Timestamp).toDate(),
+      DateTime(2027, 2, 28),
+    );
     final notification = database.documents.entries
         .singleWhere((entry) => entry.key.startsWith('messages/'))
         .value;
     expect(notification['title'], 'Payment Confirmed');
     expect(notification['message'], contains('January 2027'));
     expect(notification['pushRequested'], isTrue);
+    expect(notification.containsKey('read'), isFalse);
     expect(notification['clientId'], 'example');
 
-    await expectLater(service.confirmPayment('example', due),
-        throwsA(isA<PaymentDateChangedException>()));
+    await expectLater(
+      service.confirmPayment('example', due),
+      throwsA(isA<PaymentDateChangedException>()),
+    );
     expect(database.transactionWrites, 3);
     expect(
-        database.documents.keys
-            .where((path) => path.startsWith('messages/'))
-            .length,
-        1);
+      database.documents.keys
+          .where((path) => path.startsWith('messages/'))
+          .length,
+      1,
+    );
 
     // Even manually resetting the date cannot create another payment for the month.
     saved['nextPaymentDate'] = Timestamp.fromDate(due);
-    await expectLater(service.confirmPayment('example', due),
-        throwsA(isA<PaymentAlreadyRecordedException>()));
+    await expectLater(
+      service.confirmPayment('example', due),
+      throwsA(isA<PaymentAlreadyRecordedException>()),
+    );
     expect(database.transactionWrites, 3);
     expect(
-        database.documents.keys
-            .where((path) => path.startsWith('payments/'))
-            .length,
-        1);
-  });
-
-  test('A lost acknowledgement is recovered from the committed notification',
-      () async {
-    final database = databaseWithClient()..loseAcknowledgement = true;
-    final service = FirestoreService(firestore: database);
-    final result = await service.confirmPayment('example', due);
-    expect(result.nextPaymentDate, DateTime(2027, 2, 28));
-    expect(database.transactionWrites, 3);
-    expect(database.documents.containsKey('payments/example_2027-01'), isTrue);
+      database.documents.keys
+          .where((path) => path.startsWith('payments/'))
+          .length,
+      1,
+    );
   });
 
   test(
-      'Historical amounts are retained when the next month has a different rent',
-      () async {
-    final database = databaseWithClient();
-    final service = FirestoreService(firestore: database);
-    final first = await service.confirmPayment('example', due);
-    database.documents['clients/example']!['rentalAmount'] = '175';
-    final second =
-        await service.confirmPayment('example', first.nextPaymentDate);
+    'A lost acknowledgement is recovered from the committed notification',
+    () async {
+      final database = databaseWithClient()..loseAcknowledgement = true;
+      final service = FirestoreService(firestore: database);
+      final result = await service.confirmPayment('example', due);
+      expect(result.nextPaymentDate, DateTime(2027, 2, 28));
+      expect(database.transactionWrites, 3);
+      expect(
+        database.documents.containsKey('payments/example_2027-01'),
+        isTrue,
+      );
+    },
+  );
 
-    expect(second.nextPaymentDate, DateTime(2027, 3, 31));
-    expect(database.documents['payments/example_2027-01']!['amount'], '150');
-    expect(database.documents['payments/example_2027-02']!['amount'], '175');
-  });
+  test(
+    'Historical amounts are retained when the next month has a different rent',
+    () async {
+      final database = databaseWithClient();
+      final service = FirestoreService(firestore: database);
+      final first = await service.confirmPayment('example', due);
+      database.documents['clients/example']!['rentalAmount'] = '175';
+      final second = await service.confirmPayment(
+        'example',
+        first.nextPaymentDate,
+      );
+
+      expect(second.nextPaymentDate, DateTime(2027, 3, 31));
+      expect(database.documents['payments/example_2027-01']!['amount'], '150');
+      expect(database.documents['payments/example_2027-02']!['amount'], '175');
+    },
+  );
 }

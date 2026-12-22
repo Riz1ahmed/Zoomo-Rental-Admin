@@ -10,7 +10,6 @@ class PaymentRecord {
   final String amount;
   final DateTime? dueDate;
   final DateTime? confirmedAt;
-  final DateTime? nextPaymentDate;
 
   const PaymentRecord({
     required this.id,
@@ -21,7 +20,6 @@ class PaymentRecord {
     this.amount = '',
     this.dueDate,
     this.confirmedAt,
-    this.nextPaymentDate,
   });
 
   static String monthKey(DateTime date) =>
@@ -38,8 +36,9 @@ class PaymentRecord {
   static int newestFirst(PaymentRecord a, PaymentRecord b) {
     final month = b.billingMonth.compareTo(a.billingMonth);
     if (month != 0) return month;
-    final time = (b.confirmedAt?.millisecondsSinceEpoch ?? 0)
-        .compareTo(a.confirmedAt?.millisecondsSinceEpoch ?? 0);
+    final time = (b.confirmedAt?.millisecondsSinceEpoch ?? 0).compareTo(
+      a.confirmedAt?.millisecondsSinceEpoch ?? 0,
+    );
     return time != 0 ? time : b.id.compareTo(a.id);
   }
 }

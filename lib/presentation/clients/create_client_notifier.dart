@@ -17,7 +17,13 @@ class CreatedCredentials {
 
 class CreateClientState {
   final AsyncValue<CreatedCredentials?> request;
-  const CreateClientState(this.request);
+  final bool obscurePassword;
+  const CreateClientState(this.request, [this.obscurePassword = true]);
+  CreatedCredentials? get created => request.value;
+  bool get loading => request.isLoading;
+  bool get fieldsEnabled => !saving;
+  String get visibilityTooltip =>
+      obscurePassword ? 'Show password' : 'Hide password';
   bool get saving => request.isLoading || request.value != null;
   String? get usernameTakenError =>
       request.error is DuplicateClientUsernameException
@@ -38,6 +44,8 @@ class CreateClientNotifier extends Notifier<CreateClientState> {
   CreateClientNotifier(this.args);
   @override
   CreateClientState build() => const CreateClientState(AsyncData(null));
+  void togglePassword() =>
+      state = CreateClientState(state.request, !state.obscurePassword);
   void clearUsernameError() {
     if (state.usernameTakenError != null) {
       state = const CreateClientState(AsyncData(null));
@@ -51,18 +59,28 @@ class CreateClientNotifier extends Notifier<CreateClientState> {
 
   Future<CreatedCredentials?> create(String username, String password) async {
     if (state.saving) return null;
+    final validationError = validateClientUsername(username);
+    if (validationError != null) {
+      state = CreateClientState(
+        AsyncError(ArgumentError(validationError), StackTrace.current),
+        state.obscurePassword,
+      );
+      return null;
+    }
     final details = CreatedCredentials(
-      username.trim().toLowerCase(),
+      normalizeClientUsername(username),
       password.trim(),
     );
-    state = const CreateClientState(AsyncLoading());
+    state = CreateClientState(const AsyncLoading(), state.obscurePassword);
     try {
       await ClientUseCases(args.$2)
           .createClient(details.username, details.password);
-      if (ref.mounted) state = CreateClientState(AsyncData(details));
+      if (ref.mounted) state = CreateClientState(AsyncData(details), true);
       return details;
     } catch (e, stack) {
-      if (ref.mounted) state = CreateClientState(AsyncError(e, stack));
+      if (ref.mounted) {
+        state = CreateClientState(AsyncError(e, stack), state.obscurePassword);
+      }
       return null;
     }
   }

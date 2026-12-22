@@ -1,3 +1,4 @@
+import 'package:ebike_admin/domain/entities/battery.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
@@ -13,7 +14,7 @@ ClientModel _client({
 }) => ClientModel(
   id: 'one',
   username: 'example',
-  password: '',
+
   status: status,
   bikeNumber: bike,
   nextPaymentDate: DateTime(2027, 1, 31),
@@ -34,6 +35,17 @@ class _Repository implements AdminRepository {
 }
 
 void main() {
+  test('Payment action identifies saved due month including overdue and not an unsaved draft', () {
+    final client = _client().copyWith(nextPaymentDate: DateTime(2025, 11, 21));
+    final view = ClientDetailView(client, DateTime(2026, 12, 1), false);
+    expect(view.paymentActionLabel, 'Confirm November payment');
+    expect(
+      view.paymentDialogTitleFor(DateTime(2025, 11, 21)),
+      'Confirm November 2025 payment?',
+    );
+    expect(view.paymentActionLabelFor(null), 'Confirm scheduled payment');
+  });
+
   test('detail view prepares status, action labels and document display', () {
     final active = ClientDetailView(
       _client(bike: 'A'),
@@ -64,6 +76,8 @@ void main() {
       false,
     );
     expect(pending.showConfirm, true);
+    expect(pending.statusLabel, 'Needs confirmation');
+    expect(pending.approvalBannerMessage, contains('Client submitted'));
     expect(pending.showToggleBlock, false);
     final inactive = ClientDetailView(
       _client(status: ClientStatus.inactive),
@@ -78,14 +92,33 @@ void main() {
     expect(ClientUseCases.canToggleInactive(_client(bike: 'A')), false);
   });
 
+  test('battery display uses explicit main flags rather than positions', () {
+    final client = _client().copyWith(batteries: const [Battery(id: 'SECOND')]);
+    expect(ClientDetailView(client, null, false).batteries, [
+      ('SECOND', false),
+    ]);
+    expect(
+      ClientDetailView(
+        client.copyWith(
+          batteries: const [
+            Battery(id: 'FIRST'),
+            Battery(id: 'SECOND', isMain: true),
+          ],
+        ),
+        null,
+        false,
+      ).batteries,
+      [('FIRST', false), ('SECOND', true)],
+    );
+  });
+
   test('editing unrelated details does not patch the saved billing date', () {
     final client = _client();
     final edited = ClientUseCases.withEditedInfo(
       client,
       fullName: ' New Name ',
       phone: '',
-      battery1: '',
-      battery2: '',
+      batteries: const [],
       rentalAmount: '',
       referrerName: '',
       referrerPhone: '',

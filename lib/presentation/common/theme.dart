@@ -1,76 +1,85 @@
 import 'package:flutter/material.dart';
 
-/// Central place for colors/typography so both screens and any future
-/// screens stay visually consistent. Change values here, not per-screen.
-class AppColors {
-  static const background = Color(0xFF121212);
-  static const surface = Color(0xFF1E1E1E);
-  static const surfaceHigh = Color(0xFF262626);
-  static const primary = Color(0xFF4CAF8C); // muted green, fits "e-bike/eco"
-  static const primaryDark = Color(0xFF2F7A5C);
-  static const danger = Color(0xFFE05A5A);
-  static const warning = Color(0xFFE0B75A);
-  static const textPrimary = Color(0xFFF2F2F2);
-  static const textSecondary = Color(0xFFA0A0A0);
-  static const border = Color(0xFF2E2E2E);
+import 'rental_design.dart';
+
+/// Compatibility names for existing presentation state; all colors source
+/// the common approved rental palette.
+abstract final class AppColors {
+  static const background = RentalDesign.background;
+  static const surface = RentalDesign.surface;
+  static const surfaceHigh = RentalDesign.background;
+  static const primary = RentalDesign.green;
+  static const primaryDark = RentalDesign.green;
+  static const danger = RentalDesign.danger;
+  static const warning = RentalDesign.warning;
+  static const textPrimary = RentalDesign.ink;
+  static const textSecondary = RentalDesign.muted;
+  static const border = RentalDesign.border;
 }
 
-ThemeData buildAppTheme() {
-  return ThemeData(
-    useMaterial3: true,
-    brightness: Brightness.dark,
-    scaffoldBackgroundColor: AppColors.background,
-    colorScheme: const ColorScheme.dark(
-      primary: AppColors.primary,
-      secondary: AppColors.primary,
-      surface: AppColors.surface,
-      error: AppColors.danger,
+ThemeData buildAppTheme() => RentalDesign.lightTheme.copyWith(
+  appBarTheme: const AppBarTheme(
+    backgroundColor: RentalDesign.background,
+    foregroundColor: RentalDesign.ink,
+    elevation: 0,
+    centerTitle: false,
+  ),
+  cardTheme: CardThemeData(
+    color: RentalDesign.surface,
+    elevation: 0,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  ),
+  textTheme: RentalDesign.lightTheme.textTheme.copyWith(
+    titleLarge: const TextStyle(
+      fontSize: 24,
+      fontWeight: FontWeight.w800,
+      color: RentalDesign.ink,
     ),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: AppColors.background,
-      elevation: 0,
-      foregroundColor: AppColors.textPrimary,
-      centerTitle: false,
+    titleMedium: const TextStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+      color: RentalDesign.ink,
     ),
-    cardTheme: CardThemeData(
-      color: AppColors.surface,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppColors.border),
-      ),
+  ),
+  dividerColor: RentalDesign.border,
+  snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+  dialogTheme: DialogThemeData(
+    backgroundColor: RentalDesign.surface,
+    surfaceTintColor: Colors.transparent,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+  ),
+  filledButtonTheme: FilledButtonThemeData(
+    style: FilledButton.styleFrom(
+      backgroundColor: RentalDesign.lime,
+      foregroundColor: RentalDesign.ink,
+      minimumSize: const Size(0, 46),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+      textStyle: const TextStyle(fontWeight: FontWeight.w700),
     ),
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: AppColors.surfaceHigh,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
-      ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      labelStyle: const TextStyle(color: AppColors.textSecondary),
+  ),
+  outlinedButtonTheme: OutlinedButtonThemeData(
+    style: OutlinedButton.styleFrom(
+      backgroundColor: RentalDesign.surface,
+      foregroundColor: RentalDesign.ink,
+      side: const BorderSide(color: RentalDesign.border),
+      minimumSize: const Size(0, 45),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+      textStyle: const TextStyle(fontWeight: FontWeight.w700),
     ),
-    elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.black,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-      ),
+  ),
+  textButtonTheme: TextButtonThemeData(
+    style: TextButton.styleFrom(
+      foregroundColor: RentalDesign.green,
+      textStyle: const TextStyle(fontWeight: FontWeight.w700),
     ),
-    textTheme: const TextTheme(
-      titleLarge: TextStyle(
-          color: AppColors.textPrimary,
-          fontWeight: FontWeight.bold,
-          fontSize: 22),
-      titleMedium: TextStyle(
-          color: AppColors.textPrimary,
-          fontWeight: FontWeight.w600,
-          fontSize: 16),
-      bodyMedium: TextStyle(color: AppColors.textPrimary),
-      bodySmall: TextStyle(color: AppColors.textSecondary),
-    ),
-    dividerColor: AppColors.border,
-  );
-}
+  ),
+  chipTheme: ChipThemeData(
+    backgroundColor: RentalDesign.surface,
+    selectedColor: RentalDesign.ink,
+    side: const BorderSide(color: RentalDesign.border),
+    labelStyle: const TextStyle(color: RentalDesign.ink),
+    secondaryLabelStyle: const TextStyle(color: Colors.white),
+    showCheckmark: false,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+  ),
+);

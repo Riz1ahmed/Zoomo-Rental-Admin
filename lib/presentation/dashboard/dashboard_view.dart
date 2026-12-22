@@ -10,18 +10,103 @@ import 'package:ebike_admin/domain/repositories/admin_repository.dart';
 import 'package:ebike_admin/domain/usecases/auth_usecases.dart';
 import 'package:ebike_admin/core/di/dependencies.dart';
 import 'package:ebike_admin/presentation/common/theme.dart';
+import 'package:ebike_admin/presentation/common/rental_design.dart';
 import 'package:ebike_admin/presentation/common/query_providers.dart';
 
 class DashboardSummaryView {
   final ClientFilter filter;
   final String label;
   final int value;
-  final Color color;
-  const DashboardSummaryView(this.filter, this.label, this.value, this.color);
+  final Color color, background, labelColor, arrowColor;
+  final String subtitle;
+  final bool isArchive;
+  const DashboardSummaryView(
+    this.filter,
+    this.label,
+    this.value,
+    this.color,
+    this.background,
+    this.labelColor,
+    this.arrowColor,
+    this.subtitle,
+    this.isArchive,
+  );
+  factory DashboardSummaryView.of(ClientFilter filter, int value) {
+    final (
+      label,
+      subtitle,
+      color,
+      background,
+      labelColor,
+      arrowColor,
+      archive,
+    ) = switch (filter) {
+      ClientFilter.all => (
+        'Total Clients',
+        'View all',
+        Colors.white,
+        RentalDesign.ink,
+        const Color(0xFFC7CBC2),
+        RentalDesign.lime,
+        false,
+      ),
+      ClientFilter.active => (
+        'Active',
+        'Active clients',
+        RentalDesign.ink,
+        RentalDesign.lime,
+        RentalDesign.ink,
+        RentalDesign.ink,
+        false,
+      ),
+      ClientFilter.dueSoon => (
+        'Payment Due Soon',
+        'Next 3 days',
+        AppColors.warning,
+        RentalDesign.surface,
+        RentalDesign.muted,
+        RentalDesign.muted,
+        false,
+      ),
+      ClientFilter.blocked => (
+        'Blocked',
+        'Blocked clients',
+        AppColors.danger,
+        RentalDesign.surface,
+        RentalDesign.muted,
+        RentalDesign.muted,
+        false,
+      ),
+      ClientFilter.inactive => (
+        'Inactive clients',
+        'View archived accounts',
+        RentalDesign.muted,
+        RentalDesign.surface,
+        RentalDesign.ink,
+        RentalDesign.muted,
+        true,
+      ),
+    };
+    return DashboardSummaryView(
+      filter,
+      label,
+      value,
+      color,
+      background,
+      labelColor,
+      arrowColor,
+      subtitle,
+      archive,
+    );
+  }
 }
 
 class DashboardView {
   final List<DashboardSummaryView> summaries;
+  List<DashboardSummaryView> get metricCards =>
+      summaries.where((s) => !s.isArchive).toList(growable: false);
+  DashboardSummaryView get archiveCard =>
+      summaries.firstWhere((s) => s.isArchive);
   final List<String> clientIds;
   final Map<String, String> clientNames;
   final String messageScopeKey;
@@ -36,16 +121,9 @@ class DashboardView {
     final ids = clients.map((c) => c.id).toList(growable: false);
     final summaries = [
       for (final filter in ClientFilter.values)
-        DashboardSummaryView(
+        DashboardSummaryView.of(
           filter,
-          filter == ClientFilter.all ? 'Total Clients' : filter.label,
           clients.where((client) => filter.matches(client, now)).length,
-          switch (filter) {
-            ClientFilter.dueSoon => AppColors.warning,
-            ClientFilter.blocked => AppColors.danger,
-            ClientFilter.inactive => AppColors.textSecondary,
-            _ => AppColors.primary,
-          },
         ),
     ];
     return DashboardView(

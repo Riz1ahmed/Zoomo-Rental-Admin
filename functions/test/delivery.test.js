@@ -50,3 +50,19 @@ test('Signed out devices and deleted clients receive no push',async()=>{
   const f=fixture();f.docs.get('pushDevices/d0').enabled=false;await f.handler(f.event);assert.equal(f.calls.length,0);
   const other=fixture();other.docs.delete('clients/alice');await other.handler(other.event);assert.equal(other.calls.length,0);
 });
+test('Account status messages reach enabled devices for blocked, inactive and restored clients', async()=>{
+  for (const type of ['account','statusChange']) for (const [status,title] of [['blocked','Account Blocked'],['inactive','Account Inactive'],['active','Account Unblocked'],['active','Account Reactivated'],['active','Account Approved']]){
+    const f=fixture();
+    f.docs.get('clients/alice').status=status;
+    Object.assign(f.docs.get('messages/m1'),{type,title,message:'Your account status has changed.'});
+    let payload;
+    f.messaging.send=async value=>{payload=value;f.calls.push(value.token);return 'sent';};
+    await f.handler(f.event);await f.handler(f.event);
+    assert.deepEqual(f.calls,['token0']);
+    assert.equal(payload.notification.title,title);
+    assert.equal(payload.data.clientId,'alice');
+    assert.equal(payload.data.type,'message');
+    assert.equal(payload.data.messageId,'m1');
+    assert.equal(f.docs.get('messages/m1').pushDelivery.status,'sent');
+  }
+});

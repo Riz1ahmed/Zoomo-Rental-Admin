@@ -19,16 +19,9 @@ class BikeRepositoryImpl implements BikeRepository {
   Future<void> createBike({
     required String id,
     required String color,
-    required String mainBatteryId,
     required BikeStatus status,
     String notes = '',
-  }) => source.createBike(
-    id: id,
-    color: color,
-    mainBatteryId: mainBatteryId,
-    status: status,
-    notes: notes,
-  );
+  }) => source.createBike(id: id, color: color, status: status, notes: notes);
   @override
   Future<void> updateBike(
     Bike original, {
@@ -43,6 +36,9 @@ class BikeRepositoryImpl implements BikeRepository {
     status: status,
     notes: notes,
   );
+  @override
+  Future<void> updateBikeStatus(Bike original, BikeStatus status) =>
+      source.updateBikeStatus(original, status);
   @override
   Future<void> deleteBike(String id, {Bike? expectedBike}) =>
       source.deleteBike(id, expectedBike: expectedBike);

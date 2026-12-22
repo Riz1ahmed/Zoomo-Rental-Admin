@@ -1,7 +1,9 @@
+import 'package:ebike_admin/presentation/common/rental_design.dart';
 import 'package:ebike_admin/domain/entities/bike.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
 import 'package:ebike_admin/presentation/bikes/bike_change_notifier.dart';
 import 'package:ebike_admin/presentation/bikes/bike_editor_notifier.dart';
+import 'package:ebike_admin/presentation/bikes/bike_list_notifier.dart';
 import 'package:ebike_admin/presentation/bikes/bike_view_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,8 +22,24 @@ void main() {
     expect(row.status.color, Colors.red.shade700);
     expect(row.showAssignedClients, isTrue);
     expect(row.color.label, 'White');
-    expect(row.batteryLabel, 'Battery: B');
     expect(row.hasNotes, isFalse);
+    expect(row.notes, 'No notes added');
+  });
+
+  test('white and black artwork contrast; unrecognized colors retain black fallback', () {
+    expect(bikeColorView('white'), (
+      label: 'White',
+      color: Colors.white,
+      background: RentalDesign.ink,
+      borderColor: null,
+    ));
+    expect(bikeColorView('black'), (
+      label: 'Black',
+      color: Colors.black,
+      background: RentalDesign.background,
+      borderColor: RentalDesign.muted.withValues(alpha: 0.45),
+    ));
+    expect(bikeColorView('unknown'), bikeColorView('black'));
   });
 
   test('status options exclude rented, and filters keep inventory order', () {
@@ -39,6 +57,27 @@ void main() {
       'Sold',
     ]);
     expect(chips.where((item) => item.selected).single.value, BikeStatus.sold);
+  });
+
+  test('inventory header reflects filtered count and picker mode', () {
+    const inventory = BikeListViewState(
+      picking: false,
+      status: BikeStatus.rented,
+      rows: AsyncData([BikeRowView(bike)]),
+    );
+    expect(inventory.title, 'Bikes');
+    expect(inventory.subtitle, 'Manage your fleet');
+    expect(inventory.countLabel, '1 bike');
+    expect(inventory.showActions, isTrue);
+    const picker = BikeListViewState(
+      picking: true,
+      status: null,
+      rows: AsyncData([]),
+    );
+    expect(picker.countLabel, '0 bikes');
+    expect(picker.subtitle, isNull);
+    expect(picker.showActions, isFalse);
+    expect(picker.title, 'Choose an Available Bike');
   });
 
   test(
@@ -72,7 +111,7 @@ void main() {
       final client = ClientModel(
         id: 'a',
         username: 'alice',
-        password: '',
+
         bikeNumber: 'OLD-1',
       );
       final change = BikeChangeState(client: client, selected: bike);

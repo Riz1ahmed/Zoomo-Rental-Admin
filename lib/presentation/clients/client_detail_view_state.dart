@@ -1,7 +1,10 @@
+import 'package:ebike_admin/presentation/common/username_display.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
+import 'package:ebike_admin/domain/entities/payment_confirmation.dart';
 import 'package:ebike_admin/presentation/common/theme.dart';
+import 'package:ebike_admin/presentation/common/rental_amount.dart';
 import 'package:ebike_admin/domain/usecases/client_usecases.dart';
 
 import 'client_list_view.dart';
@@ -26,13 +29,13 @@ class ClientDetailView {
 
   String get id => client.id;
   String get username => client.username;
+  String get usernameLabel => usernameDisplay(client.username);
   String get title =>
       client.fullName.isEmpty ? client.username : client.fullName;
   String get statusLabel => switch (client.status) {
     ClientStatus.inactive => 'Inactive',
     ClientStatus.pendingInfo => 'Waiting for client to fill info',
-    ClientStatus.pendingConfirmation =>
-      'Client submitted — needs your confirmation',
+    ClientStatus.pendingConfirmation => 'Needs confirmation',
     ClientStatus.active => 'Active',
     ClientStatus.blocked => 'Blocked',
   };
@@ -40,9 +43,23 @@ class ClientDetailView {
   Color get statusColor =>
       ClientStatusBadgeView.fromStatus(client.status).color;
   bool get showConfirm => ClientUseCases.canConfirm(client);
+  String get approvalBannerMessage =>
+      'Client submitted their information. Review it before confirming.';
+  String get approvalDialogTitle => 'Confirm client?';
+  String get approvalDialogMessage =>
+      'Approve this client’s submitted information and unlock their dashboard. A notification will be sent to the client.';
+  String get approvalDialogAction => 'Confirm';
   bool get showToggleBlock => ClientUseCases.canToggleBlock(client);
   String get blockLabel =>
       ClientUseCases.isBlocked(client) ? 'Unblock' : 'Block';
+  String get blockDialogTitle =>
+      ClientUseCases.isBlocked(client) ? 'Unblock client?' : 'Block client?';
+  String get blockDialogMessage => ClientUseCases.isBlocked(client)
+      ? 'Remove the block from this client’s account. A notification will be sent to the client.'
+      : 'Mark this client’s account as blocked. A notification will be sent to the client.';
+  String get blockSuccess => ClientUseCases.isBlocked(client)
+      ? 'Client unblocked. Notification queued.'
+      : 'Client blocked. Notification queued.';
   Color get blockColor =>
       ClientUseCases.isBlocked(client) ? AppColors.primary : AppColors.danger;
   String get bikeNumber => client.bikeNumber;
@@ -51,9 +68,47 @@ class ClientDetailView {
   bool get canAssignBike => !busy && ClientUseCases.canAssignBike(client);
   bool get canConfirmPayment =>
       !busy && ClientUseCases.canConfirmPayment(client);
+
+  /// Confirmation records the saved due-date month, not the current
+  /// calendar month (particularly important when payment is overdue).
+  String paymentActionLabelFor(DateTime? dueDate) => dueDate == null
+      ? 'Confirm scheduled payment'
+      : 'Confirm ${DateFormat('MMMM').format(dueDate)} payment';
+  String get paymentActionLabel =>
+      paymentActionLabelFor(client.nextPaymentDate);
+  String paymentDialogTitleFor(DateTime dueDate) =>
+      'Confirm ${DateFormat('MMMM yyyy').format(dueDate)} payment?';
   String get paymentDateLabel => selectedPaymentDate == null
       ? 'Select date'
       : DateFormat('dd MMM yyyy').format(selectedPaymentDate!);
+  String display(String value) => value.trim().isEmpty ? '—' : value;
+  List<(String, String)> get personalRows => [
+    ('Phone number', display(client.phone)),
+    ('Current address', display(client.address)),
+    ('Referrer name', display(client.referrerName)),
+    ('Referrer phone', display(client.referrerPhone)),
+  ];
+  List<(String, bool)> get batteries => [
+    for (final battery in client.batteries) (battery.id, battery.isMain),
+  ];
+  String get rentalAmountLabel =>
+      display(formatEuroAmount(client.rentalAmount));
+  String get documentsCount =>
+      '${documents.where((d) => d.canOpen).length}/${documents.length}';
+  String get batteriesCount => '${batteries.length}';
+  List<(String, String)> paymentReview(DateTime dueDate) {
+    final next = PaymentConfirmationResult.forDueDate(
+      dueDate,
+      client.paymentDayOfMonth,
+    ).nextPaymentDate;
+    final format = DateFormat('dd MMM yyyy');
+    return [
+      ('Amount', rentalAmountLabel),
+      ('Payment due', format.format(dueDate)),
+      ('New due date', format.format(next)),
+    ];
+  }
+
   bool get showRentalAmount => client.showRentalAmount;
   List<ClientDocumentView> get documents => [
     ClientDocumentView('Passport Copy', client.passportUrl),
@@ -65,10 +120,10 @@ class ClientDetailView {
   String get inactiveDialogTitle =>
       restoring ? 'Reactivate client?' : 'Make client inactive?';
   String get inactiveDialogMessage => restoring
-      ? 'Restore the previous account status. Please review the payment date before starting a new rental. All information and history will remain.'
-      : 'Hide this client from regular lists and payment-due counts. All information and history will remain, and you can reactivate later.';
+      ? 'Restore the previous account status. Please review the payment date before starting a new rental. All information and history will remain. A notification will be sent to the client.'
+      : 'Hide this client from regular lists and payment-due counts. All information and history will remain, and you can reactivate later. A notification will be sent to the client.';
   String get inactiveDialogAction => restoring ? 'Reactivate' : 'Make Inactive';
   String get inactiveSuccess => restoring
-      ? 'Client reactivated. Review the payment date before renting again.'
-      : 'Client is now inactive.';
+      ? 'Client reactivated. Notification queued. Review the payment date before renting again.'
+      : 'Client is now inactive. Notification queued.';
 }

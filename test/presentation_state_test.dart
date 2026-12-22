@@ -1,5 +1,5 @@
 import 'package:ebike_admin/domain/entities/client_model.dart';
-import 'package:ebike_admin/data/models/client_mapper.dart';
+import 'package:ebike_admin/data/models/client_data_model.dart';
 import 'package:ebike_admin/presentation/clients/client_list_view.dart';
 import 'package:ebike_admin/presentation/dashboard/dashboard_view.dart';
 import 'package:ebike_admin/presentation/common/theme.dart';
@@ -17,7 +17,7 @@ ClientModel client(
 }) => ClientModel(
   id: id,
   username: id,
-  password: '',
+
   status: status,
   fullName: fullName,
   phone: phone,
@@ -30,16 +30,10 @@ void main() {
     'client status mapper round trips and preserves missing/unknown fallback',
     () {
       for (final status in ClientStatus.values) {
-        expect(
-          ClientMapper.statusFromString(ClientMapper.statusToString(status)),
-          status,
-        );
+        expect(clientStatusFromString(clientStatusToString(status)), status);
       }
-      expect(ClientMapper.statusFromString(null), ClientStatus.pendingInfo);
-      expect(
-        ClientMapper.statusFromString('unknown'),
-        ClientStatus.pendingInfo,
-      );
+      expect(clientStatusFromString(null), ClientStatus.pendingInfo);
+      expect(clientStatusFromString('unknown'), ClientStatus.pendingInfo);
     },
   );
   test('client rows have prepared labels, subtitle, and status color', () {

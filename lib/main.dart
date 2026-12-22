@@ -2,7 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:ebike_admin/data/datasources/remote/firebase_initializer.dart';
 import 'package:ebike_admin/presentation/common/theme.dart';
-import 'package:ebike_admin/presentation/dashboard/dashboard_screen.dart';
+import 'package:ebike_admin/presentation/common/admin_shell.dart';
+import 'package:ebike_admin/presentation/common/widgets/admin_bottom_safe_area.dart';
 import 'package:ebike_admin/presentation/auth/login_screen.dart';
 import 'package:ebike_admin/core/di/dependencies.dart';
 
@@ -22,8 +23,10 @@ class AdminApp extends ConsumerWidget {
       title: 'E-Bike Admin',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
+      builder: (context, child) =>
+          AdminBottomSafeArea(child: child ?? const SizedBox.shrink()),
       home: ref.watch(sessionRepositoryProvider).isLoggedIn
-          ? const DashboardScreen()
+          ? const AdminShell()
           : const LoginScreen(),
     );
   }

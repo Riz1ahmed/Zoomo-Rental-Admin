@@ -3,13 +3,16 @@ import 'package:ebike_admin/presentation/clients/create_client_notifier.dart';
 import 'package:flutter/material.dart';
 import 'package:ebike_admin/domain/repositories/admin_repository.dart';
 import 'package:ebike_admin/core/di/dependencies.dart';
-import 'package:ebike_admin/presentation/common/theme.dart';
-import 'package:ebike_admin/presentation/clients/widgets/client_created_dialog.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../common/rental_design.dart';
+import '../common/widgets/rental_header.dart';
+import '../common/widgets/rental_surface.dart';
+import '../common/action_notifier.dart';
 
 class CreateClientScreen extends ConsumerStatefulWidget {
   final AdminRepository? firestore;
   const CreateClientScreen({super.key, this.firestore});
-
   @override
   ConsumerState<CreateClientScreen> createState() => _CreateClientScreenState();
 }
@@ -22,12 +25,9 @@ class _CreateClientScreenState extends ConsumerState<CreateClientScreen> {
   late final AdminRepository _repository =
       widget.firestore ?? ref.read(adminRepositoryProvider);
   late final _provider = createClientProvider((_instance, _repository));
+  late final _shareProvider = actionProvider(_instance);
   CreateClientNotifier get _notifier => ref.read(_provider.notifier);
-  CreateClientState get _state => ref.read(_provider);
-  bool get _saving => _state.saving;
-
   Future<void> _save() async {
-    if (_saving) return;
     final notifier = _notifier;
     notifier.clearUsernameError();
     if (!_formKey.currentState!.validate()) return;
@@ -37,26 +37,50 @@ class _CreateClientScreenState extends ConsumerState<CreateClientScreen> {
     );
     if (!mounted) return;
     if (credentials == null) {
-      if (_state.usernameTakenError != null) {
+      final state = ref.read(_provider);
+      if (state.usernameTakenError != null) {
         _formKey.currentState!.validate();
-      } else if (_state.generalError != null) {
+      } else if (state.generalError != null) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(_state.generalError!)));
+            .showSnackBar(SnackBar(content: Text(state.generalError!)));
       }
       return;
     }
-    try {
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => ClientCreatedDialog(
-          username: credentials.username,
-          password: credentials.password,
+    _usernameCtrl.text = credentials.username;
+    _passwordCtrl.text = credentials.password;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Row(
+          children: [
+            Icon(Icons.check_circle, color: RentalDesign.lime),
+            SizedBox(width: 10),
+            Expanded(child: Text('Client created successfully')),
+          ],
         ),
-      );
-      if (mounted) Navigator.of(context).pop();
-    } finally {
-      notifier.complete();
+        backgroundColor: RentalDesign.ink,
+      ),
+    );
+  }
+
+  Future<void> _share(BuildContext context, CreatedCredentials details) async {
+    final box = context.findRenderObject();
+    final origin = box is RenderBox
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+    try {
+      await ref
+          .read(_shareProvider.notifier)
+          .run(
+            () => SharePlus.instance.share(
+              ShareParams(
+                text: details.shareMessage,
+                subject: 'Zoomo Rental Login Details',
+                sharePositionOrigin: origin,
+              ),
+            ),
+          );
+    } catch (_) {
+      /* Render the share error from provider. */
     }
   }
 
@@ -69,51 +93,135 @@ class _CreateClientScreenState extends ConsumerState<CreateClientScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(_provider);
+    final state = ref.watch(_provider);
+    final share = ref.watch(_shareProvider);
+    final created = state.created;
     return Scaffold(
-      appBar: AppBar(title: const Text('Create New Client')),
+      appBar: const RentalHeader(
+        title: 'Create client',
+        subtitle: 'Add a new rental account',
+        showBack: true,
+      ),
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           children: [
-            Text(
-              'Login Credentials',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Share these credentials with the client via WhatsApp or SMS.',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _usernameCtrl,
-              enabled: !_saving,
-              decoration: const InputDecoration(labelText: 'Username'),
-              onChanged: (_) => _notifier.clearUsernameError(),
-              validator: _notifier.validateUsername,
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _passwordCtrl,
-              enabled: !_saving,
-              decoration: const InputDecoration(labelText: 'Password'),
-              validator: _notifier.validatePassword,
-            ),
-            const SizedBox(height: 28),
-            ElevatedButton(
-              onPressed: _saving ? null : _save,
-              child: _saving
-                  ? const SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.black,
+            RentalSurface(
+              padding: const EdgeInsets.all(18),
+              radius: 18,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Login credentials',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Share with the client after creating their account.',
+                    style: TextStyle(color: RentalDesign.muted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Username',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 4),
+                  TextFormField(
+                    controller: _usernameCtrl,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    enabled: state.fieldsEnabled,
+                    decoration: InputDecoration(
+                      hintText: 'Enter username',
+                      errorMaxLines: 2,
+                      suffixIcon: created == null
+                          ? null
+                          : const Icon(Icons.lock_outline, size: 17),
+                    ),
+                    onChanged: (_) => _notifier.clearUsernameError(),
+                    validator: _notifier.validateUsername,
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Password',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 4),
+                  TextFormField(
+                    controller: _passwordCtrl,
+                    enabled: state.fieldsEnabled,
+                    obscureText: state.obscurePassword,
+                    enableSuggestions: false,
+                    autocorrect: false,
+                    validator: _notifier.validatePassword,
+                    decoration: InputDecoration(
+                      hintText: 'Enter password',
+                      suffixIcon: created == null
+                          ? IconButton(
+                              tooltip: state.visibilityTooltip,
+                              icon: Icon(
+                                state.obscurePassword
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                              ),
+                              onPressed: _notifier.togglePassword,
+                            )
+                          : const Icon(Icons.lock_outline, size: 17),
+                    ),
+                  ),
+                  if (share.error != null) ...[
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Could not open sharing. Please try again.',
+                      style: TextStyle(color: RentalDesign.danger),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: state.loading || share.busy
+                              ? null
+                              : () => Navigator.pop(context),
+                          child: Text(created == null ? 'Cancel' : 'Done'),
+                        ),
                       ),
-                    )
-                  : const Text('Create Client'),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: created == null
+                            ? ElevatedButton(
+                                onPressed: state.loading ? null : _save,
+                                child: state.loading
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Text('Create client'),
+                              )
+                            : Builder(
+                                builder: (buttonContext) => ElevatedButton.icon(
+                                  onPressed: share.busy
+                                      ? null
+                                      : () => _share(buttonContext, created),
+                                  icon: const Icon(
+                                    Icons.share_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Share'),
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),

@@ -9,7 +9,7 @@ void main() {
     return ClientModel(
       id: 'example',
       username: 'example',
-      password: '',
+
       status: status,
       nextPaymentDate: due,
     );

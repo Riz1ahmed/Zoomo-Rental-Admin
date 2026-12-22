@@ -371,3 +371,7 @@ fabric.properties
 /ios/Podfile.lock
 
 /android/app/release/
+
+# Generated DTO serializers are required for clean checkout builds.
+!lib/data/models/*.freezed.dart
+!lib/data/models/*.g.dart

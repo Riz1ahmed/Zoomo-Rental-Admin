@@ -23,8 +23,7 @@ class BikeUseCases {
               (picking
                   ? bike.status == BikeStatus.available
                   : status == null || bike.status == status) &&
-              (bike.id.contains(q) ||
-                  bike.mainBatteryId.toUpperCase().contains(q)),
+              (bike.id.contains(q) || bike.notes.toUpperCase().contains(q)),
         )
         .toList();
   }
@@ -40,7 +39,6 @@ class BikeUseCases {
       ? repository.createBike(
           id: id,
           color: color,
-          mainBatteryId: mainBatteryId,
           status: status,
           notes: notes,
         )
@@ -51,6 +49,9 @@ class BikeUseCases {
           status: status,
           notes: notes,
         );
+  static bool canChangeStatus(Bike bike) => bike.status != BikeStatus.rented;
+  Future<void> updateStatus(Bike bike, BikeStatus status) =>
+      repository.updateBikeStatus(bike, status);
   Future<void> delete(Bike bike) =>
       repository.deleteBike(bike.id, expectedBike: bike);
   Future<void> change({

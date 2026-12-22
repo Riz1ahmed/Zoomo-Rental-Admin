@@ -1,25 +1,30 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:ebike_admin/presentation/clients/client_detail_notifier.dart';
-
-import 'client_detail_view_state.dart';
-
-import 'package:ebike_admin/presentation/common/widgets/typed_delete_dialog.dart';
-import 'package:ebike_admin/presentation/bikes/bike_screens.dart';
+import 'package:ebike_admin/presentation/common/username_display.dart';
+import 'package:ebike_admin/presentation/common/widgets/confirmation_dialog.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:ebike_admin/domain/entities/client_model.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ebike_admin/domain/repositories/admin_repository.dart';
 import 'package:ebike_admin/core/di/dependencies.dart';
 import 'package:ebike_admin/presentation/common/theme.dart';
+import 'package:ebike_admin/presentation/common/rental_design.dart';
+import 'package:ebike_admin/presentation/common/widgets/typed_delete_dialog.dart';
+import 'package:ebike_admin/presentation/bikes/bike_screens.dart';
 import 'package:ebike_admin/presentation/messages/widgets/send_notification_dialog.dart';
 import 'package:ebike_admin/presentation/messages/notification_history_screen.dart';
 import 'package:ebike_admin/presentation/payments/payment_history_screen.dart';
+
+import 'client_detail_notifier.dart';
+import 'client_detail_view_state.dart';
+import 'widgets/client_detail_editors.dart';
+import 'widgets/document_viewer_screen.dart';
+
+// Consistent visual anchors across all overview cards, with extra breathing
+// room horizontally while retaining the existing vertical layout.
+const _overviewCardPadding = EdgeInsets.symmetric(horizontal: 18, vertical: 14);
 
 class ClientDetailScreen extends ConsumerStatefulWidget {
   final String clientId;
   final AdminRepository? firestore;
   const ClientDetailScreen({super.key, required this.clientId, this.firestore});
-
   @override
   ConsumerState<ClientDetailScreen> createState() => _ClientDetailScreenState();
 }
@@ -28,29 +33,10 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
   late final AdminRepository _firestore =
       widget.firestore ?? ref.read(adminRepositoryProvider);
   final _instance = Object();
-  late final _provider = clientDetailProvider((
-    _instance,
-    _firestore,
-    widget.clientId,
-  ));
+  late final _args = (_instance, _firestore, widget.clientId);
+  late final _provider = clientDetailProvider(_args);
   ClientDetailNotifier get _notifier => ref.read(_provider.notifier);
   ClientDetailState get _state => ref.read(_provider);
-  ClientModel? get _client => _state.client;
-  bool get _loading => _state.loading;
-  bool get _saving => _state.saving;
-  bool get _confirmingPayment => _state.confirmingPayment;
-  bool get _busy => _state.busy;
-  DateTime? get _nextPaymentDate => _state.nextPaymentDate;
-
-  // Controllers, filled once the client loads.
-  final _fullNameCtrl = TextEditingController();
-  final _phoneCtrl = TextEditingController();
-  final _battery1Ctrl = TextEditingController();
-  final _battery2Ctrl = TextEditingController();
-  final _rentalAmountCtrl = TextEditingController();
-  final _referrerNameCtrl = TextEditingController();
-  final _referrerPhoneCtrl = TextEditingController();
-  final _addressCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -62,97 +48,27 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
 
   Future<void> _loadInitial() async {
     try {
-      final client = await _notifier.load(initial: true);
-      if (mounted) _fillControllers(client);
-    } catch (_) {
-      // The notifier exposes the failure and the screen offers retry.
+      await _notifier.load(initial: true);
+    } catch (_) {}
+  }
+
+  void _feedback(String? message) {
+    if (mounted && message != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
-  void _fillControllers(ClientModel client) {
-    _fullNameCtrl.text = client.fullName;
-    _phoneCtrl.text = client.phone;
-    _battery1Ctrl.text = client.battery1;
-    _battery2Ctrl.text = client.battery2;
-    _rentalAmountCtrl.text = client.rentalAmount;
-    _referrerNameCtrl.text = client.referrerName;
-    _referrerPhoneCtrl.text = client.referrerPhone;
-    _addressCtrl.text = client.address;
-  }
-
-  void _showFeedback(String? message) {
-    if (!mounted || message == null) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  void _applyResult(({ClientModel? client, String? message}) result) {
-    if (!mounted) return;
-    if (result.client != null) _fillControllers(result.client!);
-    _showFeedback(result.message);
-  }
-
-  @override
-  void dispose() {
-    _fullNameCtrl.dispose();
-    _phoneCtrl.dispose();
-    _battery1Ctrl.dispose();
-    _battery2Ctrl.dispose();
-    _rentalAmountCtrl.dispose();
-    _referrerNameCtrl.dispose();
-    _referrerPhoneCtrl.dispose();
-    _addressCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _saveInfo() async {
-    _showFeedback(
-      await _notifier.saveInfo((
-        fullName: _fullNameCtrl.text,
-        phone: _phoneCtrl.text,
-        battery1: _battery1Ctrl.text,
-        battery2: _battery2Ctrl.text,
-        rentalAmount: _rentalAmountCtrl.text,
-        referrerName: _referrerNameCtrl.text,
-        referrerPhone: _referrerPhoneCtrl.text,
-        address: _addressCtrl.text,
-      )),
-    );
-  }
-
-  Future<void> _confirmClient() async =>
-      _applyResult(await _notifier.confirmClient());
-
-  Future<void> _toggleBlock() async =>
-      _applyResult(await _notifier.toggleBlock());
-
-  Future<void> _pickDate() async {
-    final now = DateTime.now();
-    final initial = _nextPaymentDate ?? now;
-    final first = now.subtract(const Duration(days: 365));
-    final last = now.add(const Duration(days: 365 * 2));
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: initial.isBefore(first) ? initial : first,
-      lastDate: initial.isAfter(last) ? initial : last,
-    );
-    if (picked != null && mounted) _notifier.pickDate(picked);
-  }
-
-  Future<void> _setRentalAmountVisibility(bool visible) async =>
-      _showFeedback(await _notifier.updateVisibility(visible));
-
-  Future<void> _openBikeDetails() async {
+  Future<void> _openBike() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => BikeDetailScreen(
-          bikeId: _client!.bikeNumber,
+          bikeId: _state.view!.bikeNumber,
           firestore: _firestore,
         ),
       ),
     );
-    if (mounted) _showFeedback(await _notifier.refreshBikeAfterDetails());
+    if (mounted) _feedback(await _notifier.refreshBikeAfterDetails());
   }
 
   Future<void> _changeBike({bool returnOnly = false}) async {
@@ -165,44 +81,70 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
         client,
         returnOnly: returnOnly,
       );
-      if (mounted) _showFeedback(await _notifier.finishBikeChange(changed));
+      if (mounted) _feedback(await _notifier.finishBikeChange(changed));
     } catch (e) {
-      if (mounted) _showFeedback(_notifier.failBikeChange(e));
+      if (mounted) _feedback(_notifier.failBikeChange(e));
+    }
+  }
+
+  Future<bool> _confirmStatusAction({
+    required String title,
+    required String message,
+    required String action,
+  }) async => showConfirmationDialog(
+    context,
+    title: title,
+    message: message,
+    confirmLabel: action,
+  );
+
+  Future<void> _confirmClient() async {
+    if (_state.busy) return;
+    final view = _state.view!;
+    final confirmed = await _confirmStatusAction(
+      title: view.approvalDialogTitle,
+      message: view.approvalDialogMessage,
+      action: view.approvalDialogAction,
+    );
+    if (confirmed && mounted) {
+      _feedback((await _notifier.confirmClient()).message);
+    }
+  }
+
+  Future<void> _toggleBlock() async {
+    if (_state.busy) return;
+    final view = _state.view!;
+    final confirmed = await _confirmStatusAction(
+      title: view.blockDialogTitle,
+      message: view.blockDialogMessage,
+      action: view.blockLabel,
+    );
+    if (confirmed && mounted) {
+      _feedback((await _notifier.toggleBlock()).message);
     }
   }
 
   Future<void> _toggleInactive() async {
-    if (_busy) return;
+    if (_state.busy) return;
     final validation = _notifier.inactiveValidation;
     if (validation != null) {
-      _showFeedback(validation);
+      _feedback(validation);
       return;
     }
     final view = _state.view!;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(view.inactiveDialogTitle),
-        content: Text(view.inactiveDialogMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(view.inactiveDialogAction),
-          ),
-        ],
-      ),
+    final confirmed = await _confirmStatusAction(
+      title: view.inactiveDialogTitle,
+      message: view.inactiveDialogMessage,
+      action: view.inactiveDialogAction,
     );
-    if (confirmed != true || !mounted) return;
-    _applyResult(await _notifier.toggleInactive());
+    if (confirmed && mounted) {
+      _feedback((await _notifier.toggleInactive()).message);
+    }
   }
 
   Future<void> _deleteClient() async {
-    if (_busy) return;
-    final client = _client!;
+    if (_state.busy) return;
+    final client = _state.client!;
     _notifier.setSaving(true);
     final deleted = await showTypedDeleteDialog(
       context,
@@ -220,32 +162,43 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
     if (!mounted) return;
     _notifier.setSaving(false);
     if (deleted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Client deleted. Server cleanup will finish automatically.',
-          ),
-        ),
-      );
+      _feedback('Client deleted. Server cleanup will finish automatically.');
       Navigator.pop(context);
     }
   }
 
-  void _showSendNotificationDialog() {
-    SendNotificationDialog.show(
-      context,
-      widget.clientId,
-      firestore: _firestore,
-    );
-  }
+  void _paymentHistory() => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => PaymentHistoryScreen(
+        initialClientId: widget.clientId,
+        firestore: _firestore,
+      ),
+    ),
+  );
+
+  void _messageHistory() => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => NotificationHistoryScreen(
+        initialClientId: widget.clientId,
+        firestore: _firestore,
+      ),
+    ),
+  );
+
+  void _sendMessage() => SendNotificationDialog.show(
+    context,
+    widget.clientId,
+    firestore: _firestore,
+  );
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(_provider);
-    if (_loading) {
+    final state = ref.watch(_provider);
+    if (state.loading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (_client == null) {
+    final view = state.view;
+    if (view == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Client Details')),
         body: Center(
@@ -256,363 +209,490 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
         ),
       );
     }
-    final view = _state.view!;
     return Scaffold(
       appBar: AppBar(
-        title: Text(view.title),
-        actions: [
-          TextButton.icon(
-            icon: const Icon(Icons.history),
-            label: const Text('Messages'),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) =>
-                    NotificationHistoryScreen(initialClientId: view.id),
-              ),
-            ),
+        leading: Padding(
+          padding: const EdgeInsets.all(8),
+          child: _IconSquare(
+            icon: Icons.arrow_back,
+            tooltip: 'Back',
+            onPressed: () => Navigator.maybePop(context),
           ),
+        ),
+        titleSpacing: 2,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              view.title,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            if (view.usernameLabel.isNotEmpty)
+              Text(
+                view.usernameLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: usernameTextStyle,
+              ),
+          ],
+        ),
+        actions: [
+          _IconSquare(
+            icon: Icons.account_balance_wallet_outlined,
+            tooltip: 'Payment History',
+            onPressed: _paymentHistory,
+          ),
+          const SizedBox(width: 6),
+          PopupMenuButton<String>(
+            tooltip: 'Messages',
+            position: PopupMenuPosition.under,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const _IconSquare(
+              icon: Icons.mail_outline,
+              tooltip: 'Messages',
+            ),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'send', child: Text('Send Message')),
+              PopupMenuItem(value: 'history', child: Text('Message History')),
+            ],
+            onSelected: (value) {
+              if (value == 'send') {
+                _sendMessage();
+              } else {
+                _messageHistory();
+              }
+            },
+          ),
+          const SizedBox(width: 12),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
         children: [
-          _StatusBanner(
-            view: view,
-            onConfirm: _busy ? null : _confirmClient,
-            onToggleBlock: _busy ? null : _toggleBlock,
-            onSendNotification: _showSendNotificationDialog,
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Client Information',
-            style: Theme.of(context).textTheme.titleMedium,
+          Container(
+            key: const ValueKey('account-status-banner'),
+            padding: _overviewCardPadding,
+            decoration: BoxDecoration(
+              color: const Color(0xFF171B17),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Account status',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Container(
+                          key: const ValueKey('account-status-badge'),
+                          decoration: BoxDecoration(
+                            color: view.showConfirm
+                                ? RentalDesign.warningTint
+                                : const Color(0xFFEAF5D6),
+                            borderRadius: BorderRadius.circular(30),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            view.statusLabel,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: view.showConfirm
+                                  ? RentalDesign.warning
+                                  : const Color(0xFF233322),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    PopupMenuButton<String>(
+                      key: const ValueKey('account-status-menu'),
+                      enabled: !state.busy,
+                      icon: const Icon(Icons.more_vert, color: Colors.white),
+                      tooltip: 'Account actions',
+                      itemBuilder: (_) => [
+                        if (view.showToggleBlock)
+                          PopupMenuItem(
+                            value: 'block',
+                            child: Text(view.blockLabel),
+                          ),
+                        PopupMenuItem(
+                          value: 'inactive',
+                          child: Text(
+                            view.restoring ? 'Reactivate' : 'Set inactive',
+                          ),
+                        ),
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Text(
+                            'Delete client',
+                            style: TextStyle(color: Colors.red),
+                          ),
+                        ),
+                      ],
+                      onSelected: (value) async {
+                        switch (value) {
+                          case 'block':
+                            await _toggleBlock();
+                          case 'inactive':
+                            await _toggleInactive();
+                          case 'delete':
+                            await _deleteClient();
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                if (view.showConfirm) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    view.approvalBannerMessage,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: state.busy ? null : _confirmClient,
+                      child: const Text('Confirm'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
           const SizedBox(height: 12),
-          Row(
+          DetailCard(
+            padding: _overviewCardPadding,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _fullNameCtrl,
-                  decoration: const InputDecoration(labelText: 'Full Name'),
-                ),
+              DetailHeading(
+                title: 'Client information',
+                action: 'Edit',
+                onPressed: state.busy
+                    ? null
+                    : () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => PersonalEditor(args: _args),
+                        ),
+                      ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextFormField(
-                  initialValue: view.username,
-                  readOnly: true,
-                  decoration: const InputDecoration(labelText: 'Username'),
-                ),
-              ),
+              const SizedBox(height: 5),
+              for (final (label, value) in view.personalRows)
+                DetailValueRow(label: label, value: value),
             ],
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _phoneCtrl,
-            decoration: const InputDecoration(labelText: 'Phone Number'),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Bike Number'),
-                  if (!view.hasBike)
-                    const Text('No bike assigned')
-                  else
-                    TextButton.icon(
-                      icon: const Icon(Icons.pedal_bike),
-                      label: Text(view.bikeNumber),
-                      onPressed: _openBikeDetails,
-                    ),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      OutlinedButton(
+          DetailCard(
+            padding: _overviewCardPadding,
+            children: [
+              const DetailHeading(title: 'Assigned bike'),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    if (view.hasBike)
+                      _AssignedBikeLink(
+                        id: view.bikeNumber,
+                        onPressed: _openBike,
+                      )
+                    else
+                      const Text('No bike assigned'),
+                    if (view.hasBike)
+                      SizedBox(
+                        width: 188,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Expanded(
+                              child: _BikeActionPill(
+                                label: view.assignBikeLabel,
+                                filled: true,
+                                onPressed: view.canAssignBike
+                                    ? () => _changeBike()
+                                    : null,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: _BikeActionPill(
+                                label: 'Return bike',
+                                onPressed: state.busy
+                                    ? null
+                                    : () => _changeBike(returnOnly: true),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      _BikeActionPill(
+                        label: view.assignBikeLabel,
+                        filled: true,
                         onPressed: view.canAssignBike
                             ? () => _changeBike()
                             : null,
-                        child: Text(view.assignBikeLabel),
                       ),
-                      if (view.hasBike)
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _changeBike(returnOnly: true),
-                          child: const Text('Return Bike'),
-                        ),
-                    ],
+                  ],
+                ),
+              ),
+              const Divider(
+                key: ValueKey('bike-battery-divider'),
+                height: 16,
+                thickness: 1,
+                color: RentalDesign.border,
+              ),
+              DetailHeading(
+                title: 'Batteries (${view.batteriesCount})',
+                action: 'Edit batteries',
+                onPressed: state.busy
+                    ? null
+                    : () => showDialog<void>(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (_) => BatteryEditor(args: _args),
+                      ),
+              ),
+              if (view.batteries.isEmpty)
+                const Text(
+                  'No batteries assigned',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (battery, primary) in view.batteries)
+                    Chip(
+                      label: Text(battery),
+                      backgroundColor: primary
+                          ? const Color(0xFFEAF5D6)
+                          : const Color(0xFFF1F2F0),
+                      side: BorderSide.none,
+                    ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          DetailCard(
+            padding: _overviewCardPadding,
+            children: [
+              DetailHeading(
+                title: 'Payment information',
+                action: 'Edit',
+                onPressed: state.busy
+                    ? null
+                    : () async {
+                        _notifier.resetPaymentDraft();
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => PaymentEditor(args: _args),
+                          ),
+                        );
+                        if (mounted) _notifier.resetPaymentDraft();
+                      },
+              ),
+              const SizedBox(height: 7),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: DetailColumnValue(
+                      label: 'Monthly rent',
+                      value: view.rentalAmountLabel,
+                      valueFontSize: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: DetailColumnValue(
+                      label: 'Next payment',
+                      value: view.paymentDateLabel,
+                      alignEnd: true,
+                    ),
                   ),
                 ],
               ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _battery1Ctrl,
-                  decoration: const InputDecoration(labelText: 'Battery No. 1'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: _battery2Ctrl,
-                  decoration: const InputDecoration(labelText: 'Battery No. 2'),
-                ),
-              ),
             ],
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _addressCtrl,
-            decoration: const InputDecoration(labelText: 'Current Address'),
-            maxLines: 2,
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _referrerNameCtrl,
-            decoration: const InputDecoration(labelText: 'Referer Full Name'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _referrerPhoneCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Referer Phone Number',
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text('Payment', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 12),
-          Row(
+          DetailCard(
+            padding: _overviewCardPadding,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _rentalAmountCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Rental Amount'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: InkWell(
-                  onTap: _busy ? null : _pickDate,
-                  child: InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: 'Next Payment Date',
-                    ),
-                    child: Text(view.paymentDateLabel),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Show rental amount to client'),
-            value: view.showRentalAmount,
-            onChanged: _busy ? null : _setRentalAmountVisibility,
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: view.canConfirmPayment ? _confirmPayment : null,
-                  child: _confirmingPayment
-                      ? const SizedBox(
-                          height: 18,
-                          width: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Is Paid?'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: _busy ? null : _saveInfo,
-                  child: _saving
-                      ? const SizedBox(
-                          height: 18,
-                          width: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.black,
-                          ),
-                        )
-                      : const Text('Save Info'),
-                ),
-              ),
-            ],
-          ),
-          TextButton.icon(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => PaymentHistoryScreen(
-                  initialClientId: view.id,
-                  firestore: _firestore,
-                ),
-              ),
-            ),
-            icon: const Icon(Icons.receipt_long_outlined),
-            label: const Text('Payment History'),
-          ),
-          const SizedBox(height: 24),
-          Text('Documents', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          for (final (index, document) in view.documents.indexed) ...[
-            if (index > 0) const SizedBox(height: 8),
-            _DocumentRow(document: document),
-          ],
-          const SizedBox(height: 32),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _busy ? null : _toggleInactive,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                  ),
-                  child: Text(view.inactiveLabel),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _busy ? null : _deleteClient,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                    foregroundColor: Theme.of(context).colorScheme.error,
-                  ),
-                  child: const Text('Delete Client'),
-                ),
-              ),
+              DetailHeading(title: 'Documents', action: view.documentsCount),
+              for (final document in view.documents)
+                _DocumentRow(document: document),
             ],
           ),
         ],
       ),
     );
-  }
-
-  Future<void> _confirmPayment() async {
-    if (_busy) return;
-    final reviewedDate = _notifier.reviewedPaymentDate;
-    final validation = _notifier.paymentValidation;
-    if (validation != null) {
-      _showFeedback(validation);
-      return;
-    }
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Confirm Payment'),
-        content: const Text(
-          "Confirm this month's payment for this client? Once confirmed, the user will receive a payment confirmation message, and the next payment date will be updated.",
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Confirm'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    _applyResult(await _notifier.confirmPayment(reviewedDate!));
   }
 }
 
-class _StatusBanner extends StatelessWidget {
-  final ClientDetailView view;
-  final VoidCallback? onConfirm;
-  final VoidCallback? onToggleBlock;
-  final VoidCallback onSendNotification;
-
-  const _StatusBanner({
-    required this.view,
-    required this.onConfirm,
-    required this.onToggleBlock,
-    required this.onSendNotification,
-  });
-
+/// A visually clickable ID, with the chevron directly following the ID.
+class _AssignedBikeLink extends StatelessWidget {
+  final String id;
+  final VoidCallback onPressed;
+  const _AssignedBikeLink({required this.id, required this.onPressed});
   @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                view.statusLabel,
-                style: TextStyle(
-                  color: view.statusColor,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            if (view.showConfirm) ...[
-              const SizedBox(width: 4),
-              ElevatedButton(
-                onPressed: onConfirm,
-                child: const Text('Confirm'),
-              ),
-            ],
-            if (view.showToggleBlock) ...[
-              const SizedBox(width: 4),
-              OutlinedButton(
-                onPressed: onToggleBlock,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: view.blockColor,
-                  side: BorderSide(color: view.blockColor),
-                ),
-                child: Text(view.blockLabel),
-              ),
-            ],
-            const SizedBox(width: 12),
-            IconButton(
-              icon: const Icon(Icons.mail_outline),
-              color: AppColors.primary,
-              tooltip: 'Send Message',
-              onPressed: onSendNotification,
-            ),
-          ],
+  Widget build(BuildContext context) => TextButton(
+    key: const ValueKey('assigned-bike-link'),
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      foregroundColor: RentalDesign.green,
+      alignment: Alignment.centerLeft,
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(0, 42),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            id,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 22),
+          ),
         ),
-      ),
-    );
-  }
+        const SizedBox(width: 3),
+        const Icon(Icons.chevron_right_rounded, size: 22),
+      ],
+    ),
+  );
+}
+
+class _BikeActionPill extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  final bool filled;
+  const _BikeActionPill({
+    required this.label,
+    required this.onPressed,
+    this.filled = false,
+  });
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+    style: OutlinedButton.styleFrom(
+      backgroundColor: filled ? RentalDesign.background : RentalDesign.surface,
+      side: const BorderSide(color: RentalDesign.border),
+      foregroundColor: RentalDesign.ink,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      minimumSize: const Size(0, 40),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: const StadiumBorder(),
+      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+    ),
+    onPressed: onPressed,
+    child: Text(label, textAlign: TextAlign.center),
+  );
+}
+
+class _IconSquare extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  const _IconSquare({
+    required this.icon,
+    required this.tooltip,
+    this.onPressed,
+  });
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 38,
+    height: 38,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: const Color(0xFFE5E7E3)),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: onPressed == null
+        ? Icon(icon, size: 20, color: Colors.black87)
+        : IconButton(
+            padding: EdgeInsets.zero,
+            tooltip: tooltip,
+            onPressed: onPressed,
+            icon: Icon(icon, size: 20, color: Colors.black87),
+          ),
+  );
 }
 
 class _DocumentRow extends StatelessWidget {
   final ClientDocumentView document;
   const _DocumentRow({required this.document});
-
   @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: ListTile(
-        leading: Icon(document.icon, color: document.color),
-        title: Text(document.label),
-        subtitle: Text(document.status, style: const TextStyle(fontSize: 12)),
-        trailing: document.canOpen
-            ? TextButton(
-                onPressed: () => launchUrl(
-                  Uri.parse(document.url),
-                  mode: LaunchMode.externalApplication,
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(document.icon, color: document.color, size: 22),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                document.label,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Text(
+                document.status,
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 11,
                 ),
-                child: const Text('Open'),
-              )
-            : null,
+              ),
+            ],
+          ),
+        ),
       ),
-    );
-  }
+      if (document.canOpen) ...[
+        const SizedBox(width: 8),
+        TextButton(
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(48, 48),
+            alignment: Alignment.centerRight,
+          ),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => DocumentViewerScreen(
+                label: document.label,
+                url: document.url,
+              ),
+            ),
+          ),
+          child: const Text('Open'),
+        ),
+      ],
+    ],
+  );
 }

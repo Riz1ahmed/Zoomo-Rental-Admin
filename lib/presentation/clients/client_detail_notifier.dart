@@ -1,3 +1,4 @@
+import 'package:ebike_admin/domain/entities/battery.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
 import 'package:ebike_admin/domain/usecases/client_usecases.dart';
@@ -10,8 +11,7 @@ import 'client_detail_view_state.dart';
 typedef ClientInfoInput = ({
   String fullName,
   String phone,
-  String battery1,
-  String battery2,
+  List<Battery> batteries,
   String rentalAmount,
   String referrerName,
   String referrerPhone,
@@ -100,30 +100,91 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
     }
   }
 
+  void resetPaymentDraft() =>
+      state = state.copyWith(nextPaymentDate: state.client?.nextPaymentDate);
+
+  Future<String?> savePersonal({
+    required String fullName,
+    required String phone,
+    required String address,
+  }) {
+    final client = state.client!;
+    return saveInfo((
+      fullName: fullName,
+      phone: phone,
+      address: address,
+      referrerName: client.referrerName,
+      referrerPhone: client.referrerPhone,
+      batteries: client.batteries,
+      rentalAmount: client.rentalAmount,
+    ));
+  }
+
+  Future<String?> saveBatteries(
+    List<Battery> reviewed,
+    List<Battery> draft,
+  ) async {
+    if (state.busy) return null;
+    try {
+      final original = state.client!;
+      if (!sameBatteries(original.batteries, reviewed)) {
+        throw StateError('Batteries changed. Reopen the client before saving.');
+      }
+      final updated = validateBatteries(draft);
+      if (sameBatteries(reviewed, updated)) return 'No changes to save.';
+      state = state.copyWith(saveStatus: const AsyncLoading());
+      await clients.saveChanges(args.$3, {
+        'batteries': (original: reviewed, updated: updated),
+      });
+      if (ref.mounted) {
+        state = state.copyWith(
+          client: original.copyWith(batteries: updated),
+          saveStatus: const AsyncData(null),
+        );
+      }
+      return 'Changes saved';
+    } catch (e, trace) {
+      if (ref.mounted) state = state.copyWith(saveStatus: AsyncError(e, trace));
+      return e is FormatException ? e.message : 'Unable to save changes: $e';
+    }
+  }
+
+  Future<String?> savePayment(String amount) {
+    final client = state.client!;
+    return saveInfo((
+      fullName: client.fullName,
+      phone: client.phone,
+      address: client.address,
+      referrerName: client.referrerName,
+      referrerPhone: client.referrerPhone,
+      batteries: client.batteries,
+      rentalAmount: amount,
+    ));
+  }
+
   Future<String?> saveInfo(ClientInfoInput input) async {
     if (state.busy) return null;
     final original = state.client!;
     final selectedDate = state.nextPaymentDate;
-    final updated = ClientUseCases.withEditedInfo(
-      original,
-      fullName: input.fullName,
-      phone: input.phone,
-      battery1: input.battery1,
-      battery2: input.battery2,
-      rentalAmount: input.rentalAmount,
-      referrerName: input.referrerName,
-      referrerPhone: input.referrerPhone,
-      address: input.address,
-      selectedDate: selectedDate,
-    );
-    final fields = clients.changes(
-      original,
-      updated,
-      dateChanged: ClientUseCases.hasDateChange(original, selectedDate),
-    );
-    if (fields.isEmpty) return 'No changes to save.';
-    state = state.copyWith(saveStatus: const AsyncLoading());
     try {
+      final updated = ClientUseCases.withEditedInfo(
+        original,
+        fullName: input.fullName,
+        phone: input.phone,
+        batteries: input.batteries,
+        rentalAmount: input.rentalAmount,
+        referrerName: input.referrerName,
+        referrerPhone: input.referrerPhone,
+        address: input.address,
+        selectedDate: selectedDate,
+      );
+      final fields = clients.changes(
+        original,
+        updated,
+        dateChanged: ClientUseCases.hasDateChange(original, selectedDate),
+      );
+      if (fields.isEmpty) return 'No changes to save.';
+      state = state.copyWith(saveStatus: const AsyncLoading());
       await clients.saveChanges(args.$3, fields);
       if (ref.mounted) {
         state = state.copyWith(
@@ -134,29 +195,66 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
       return 'Changes saved';
     } catch (e, trace) {
       if (ref.mounted) state = state.copyWith(saveStatus: AsyncError(e, trace));
-      return 'Unable to save changes: $e';
+      return e is FormatException ? e.message : 'Unable to save changes: $e';
     }
   }
 
   Future<({ClientModel? client, String? message})> confirmClient() async {
+    if (state.busy) return (client: null, message: null);
+    state = state.copyWith(saveStatus: const AsyncLoading());
+    bool confirmed = false;
+    const success =
+        'Client confirmed — dashboard is now unlocked. Notification queued.';
     try {
-      final confirmed = await clients.confirmClient(state.client!);
+      confirmed = await clients.confirmClient(state.client!);
       final updated = await load();
+      if (ref.mounted) {
+        state = state.copyWith(saveStatus: const AsyncData(null));
+      }
       return (
         client: updated,
-        message: confirmed ? 'Client confirmed — dashboard is now unlocked' : 'Client information changed. Please review the latest information and confirm again.',
+        message: confirmed ? success : 'Client information changed. Please review the latest information and confirm again.',
       );
-    } catch (e) {
-      return (client: null, message: 'Unable to confirm client: $e');
+    } catch (e, trace) {
+      if (ref.mounted) state = state.copyWith(saveStatus: AsyncError(e, trace));
+      return (
+        client: null,
+        message: confirmed
+            ? '$success Unable to refresh. Reopen the client to review.'
+            : 'Unable to confirm client: $e',
+      );
     }
   }
 
   Future<({ClientModel? client, String? message})> toggleBlock() async {
+    if (state.busy) return (client: null, message: null);
+    final success = state.view!.blockSuccess;
+    state = state.copyWith(saveStatus: const AsyncLoading());
+    bool committed = false;
+    bool changed = false;
     try {
-      await clients.toggleBlock(state.client!);
-      return (client: await load(), message: null);
-    } catch (e) {
-      return (client: null, message: 'Unable to update status: $e');
+      changed = await clients.toggleBlock(state.client!);
+      committed = true;
+      final updated = await load();
+      if (ref.mounted) {
+        state = state.copyWith(saveStatus: const AsyncData(null));
+      }
+      return (
+        client: updated,
+        message: changed ? success : 'Account already has this status.',
+      );
+    } catch (e, trace) {
+      if (ref.mounted) state = state.copyWith(saveStatus: AsyncError(e, trace));
+      return (
+        client: null,
+        message: committed
+            ? (changed
+                  ? '$success Unable to refresh. Reopen the client to review.'
+                  : 'Account already has this status. Reopen the client to review.')
+            : e is StateError
+            ? e.message
+            : 'Unable to update status: $e',
+      );
     }
   }
 
@@ -230,18 +328,28 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
     if (state.busy) return (client: null, message: null);
     final success = state.view!.inactiveSuccess;
     state = state.copyWith(saveStatus: const AsyncLoading());
+    bool committed = false;
+    bool changed = false;
     try {
-      await clients.toggleInactive(state.client!);
+      changed = await clients.toggleInactive(state.client!);
+      committed = true;
       final updated = await load();
       if (ref.mounted) {
         state = state.copyWith(saveStatus: const AsyncData(null));
       }
-      return (client: updated, message: success);
+      return (
+        client: updated,
+        message: changed ? success : 'Account already has this status.',
+      );
     } catch (e, trace) {
       if (ref.mounted) state = state.copyWith(saveStatus: AsyncError(e, trace));
       return (
         client: null,
-        message: e is StateError
+        message: committed
+            ? (changed
+                  ? '$success Unable to refresh. Reopen the client to review.'
+                  : 'Account already has this status. Reopen the client to review.')
+            : e is StateError
             ? e.message
             : 'Unable to update status. Reopen the client and try again.',
       );

@@ -4,20 +4,26 @@ import 'package:flutter/material.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
 import 'package:ebike_admin/domain/repositories/admin_repository.dart';
 import 'package:ebike_admin/core/di/dependencies.dart';
-import 'package:ebike_admin/presentation/common/theme.dart';
 import 'package:ebike_admin/presentation/clients/client_detail_screen.dart';
 import 'package:ebike_admin/presentation/clients/create_client_screen.dart';
+import 'package:ebike_admin/presentation/clients/client_list_view.dart';
+
+import '../common/rental_design.dart';
+import '../common/widgets/rental_header.dart';
+import '../common/widgets/rental_surface.dart';
+import '../common/widgets/rental_status_chip.dart';
+import '../common/widgets/admin_navigation.dart';
 
 class ClientListScreen extends ConsumerStatefulWidget {
   final ClientFilter initialFilter;
   final AdminRepository? firestore;
-
+  final bool showNavigation;
   const ClientListScreen({
     super.key,
     this.initialFilter = ClientFilter.all,
     this.firestore,
+    this.showNavigation = true,
   });
-
   @override
   ConsumerState<ClientListScreen> createState() => _ClientListScreenState();
 }
@@ -26,71 +32,90 @@ class _ClientListScreenState extends ConsumerState<ClientListScreen> {
   final _instance = Object();
   late final AdminRepository _repository =
       widget.firestore ?? ref.read(adminRepositoryProvider);
-  late final _provider = clientListProvider((
-    _instance,
-    _repository,
-    widget.initialFilter,
-  ));
+  late final _args = (_instance, _repository, widget.initialFilter);
+  late final _provider = clientListProvider(_args);
   ClientListNotifier get _notifier => ref.read(_provider.notifier);
-  ClientFilter get _selectedFilter => ref.read(_provider).filter;
   @override
   Widget build(BuildContext context) {
-    ref.watch(_provider);
+    final filters = ref.watch(_provider);
+    final snapshot = ref.watch(clientListRowsProvider(_args));
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_selectedFilter.label),
-        actions: [
-          IconButton(
-            tooltip: 'Create New Client',
-            icon: const Icon(Icons.person_add),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => CreateClientScreen(firestore: _repository),
-              ),
+      appBar: RentalHeader(
+        title: filters.filter.label,
+        subtitle: snapshot.hasValue
+            ? '${snapshot.value!.length} client accounts'
+            : 'Manage your clients',
+        action: IconButton(
+          tooltip: 'Create New Client',
+          icon: const Icon(Icons.add),
+          style: IconButton.styleFrom(
+            backgroundColor: RentalDesign.lime,
+            foregroundColor: RentalDesign.ink,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
             ),
           ),
-        ],
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => CreateClientScreen(firestore: _repository),
+            ),
+          ),
+        ),
       ),
+      bottomNavigationBar: widget.showNavigation
+          ? AdminNavigation(repository: _repository, selected: AdminTab.clients)
+          : null,
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
             child: TextField(
               onChanged: _notifier.search,
               decoration: const InputDecoration(
-                hintText: 'Search by name, phone, bike number...',
+                filled: true,
+                fillColor: RentalDesign.surface,
+                hintText: 'Search name, phone or bike number',
                 prefixIcon: Icon(Icons.search),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
               ),
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 0,
               children: [
-                for (final filter in ClientFilter.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(filter.label),
-                      selected: _selectedFilter == filter,
-                      onSelected: (_) => _notifier.selectFilter(filter),
+                for (final chip in clientFilterChips(filters.filter))
+                  ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    label: Text(
+                      chip.label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: chip.selected
+                            ? Colors.white
+                            : RentalDesign.muted,
+                      ),
                     ),
+                    showCheckmark: false,
+                    selected: chip.selected,
+                    selectedColor: RentalDesign.ink,
+                    backgroundColor: Colors.transparent,
+                    side: BorderSide.none,
+                    onSelected: (_) => _notifier.selectFilter(chip.filter),
                   ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
           Expanded(
-            child: Consumer(
-              builder: (context, ref, _) {
-                final snapshot = ref.watch(
-                  clientListRowsProvider((
-                    _instance,
-                    _repository,
-                    widget.initialFilter,
-                  )),
-                );
+            child: Builder(
+              builder: (context) {
                 if (snapshot.hasError) {
                   return const Center(child: Text('Unable to load clients.'));
                 }
@@ -102,56 +127,82 @@ class _ClientListScreenState extends ConsumerState<ClientListScreen> {
                   return const Center(
                     child: Text(
                       'No clients found',
-                      style: TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: RentalDesign.muted),
                     ),
                   );
                 }
                 return ListView.separated(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                   itemCount: clients.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     final c = clients[index];
-                    return Card(
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        title: Text(
-                          c.title,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        subtitle: Text(
-                          c.subtitle,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        trailing: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
+                    return RentalSurface(
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ClientDetailScreen(
+                            clientId: c.id,
+                            firestore: _repository,
                           ),
-                          decoration: BoxDecoration(
-                            color: c.badge.color.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 43,
+                            height: 43,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEFF0D8),
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: Text(
+                              c.initials,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: RentalDesign.ink,
+                                fontSize: 15,
+                              ),
+                            ),
                           ),
-                          child: Text(
-                            c.badge.label,
-                            style: TextStyle(
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  c.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  c.subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: RentalDesign.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 120),
+                            child: RentalStatusChip(
+                              label: c.badge.label,
                               color: c.badge.color,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                              background: c.badge.background,
                             ),
                           ),
-                        ),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ClientDetailScreen(
-                              clientId: c.id,
-                              firestore: _repository,
-                            ),
-                          ),
-                        ),
+                        ],
                       ),
                     );
                   },

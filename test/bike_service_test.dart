@@ -1,5 +1,5 @@
 import 'package:ebike_admin/core/errors/bike_error.dart';
-import 'package:ebike_admin/data/models/bike_mapper.dart';
+import 'package:ebike_admin/data/models/bike_data_model.dart';
 import 'package:ebike_admin/domain/entities/bike.dart';
 import 'package:ebike_admin/data/datasources/remote/bike_service.dart';
 import 'package:ebike_admin/data/datasources/remote/firestore_service.dart';
@@ -15,13 +15,16 @@ void main() {
     service = BikeService(db);
   });
 
-  Future<void> create(String id, {BikeStatus status = BikeStatus.available}) =>
-      service.createBike(
-        id: id,
-        color: 'black',
-        mainBatteryId: 'BAT-1',
-        status: status,
-      );
+  Future<void> create(
+    String id, {
+    BikeStatus status = BikeStatus.available,
+  }) async {
+    await service.createBike(id: id, color: 'black', status: status);
+    // Synthetic legacy metadata for existing hidden-editor/stale-review regressions.
+    db.documents['bikes/${BikeService.normalizeId(id)}']!['mainBatteryId'] =
+        'BAT-1';
+  }
+
   void client(String id, String bike) {
     db.documents['clients/$id'] = {'username': id, 'bikeNumber': bike};
   }
@@ -38,6 +41,27 @@ void main() {
     returnedStatus: returned,
   );
 
+  test(
+    'New bikes save optional notes without writing a main battery field',
+    () async {
+      await service.createBike(
+        id: 'NEW',
+        color: 'white',
+        status: BikeStatus.available,
+        notes: ' Optional note ',
+      );
+      expect(db.documents['bikes/NEW']!['notes'], 'Optional note');
+      expect(db.documents['bikes/NEW']!.containsKey('mainBatteryId'), false);
+      await service.createBike(
+        id: 'EMPTY',
+        color: 'black',
+        status: BikeStatus.available,
+      );
+      expect(db.documents['bikes/EMPTY']!['notes'], '');
+      expect(db.documents['bikes/EMPTY']!.containsKey('mainBatteryId'), false);
+    },
+  );
+
   test('Bike status codec round trips all canonical stored strings', () {
     final expected = <BikeStatus, String>{
       BikeStatus.available: 'available',
@@ -46,13 +70,13 @@ void main() {
       BikeStatus.sold: 'sold',
     };
     for (final status in BikeStatus.values) {
-      expect(BikeMapper.statusToString(status), expected[status]);
-      expect(BikeMapper.statusFromString(expected[status]), status);
+      expect(bikeStatusToString(status), expected[status]);
+      expect(bikeStatusFromString(expected[status]), status);
     }
-    expect(BikeMapper.statusFromString('free'), BikeStatus.available);
-    expect(BikeMapper.statusFromString('assigned'), BikeStatus.rented);
+    expect(bikeStatusFromString('free'), BikeStatus.available);
+    expect(bikeStatusFromString('assigned'), BikeStatus.rented);
     for (final invalid in <String?>[null, '', 'busy', 'invalid', 'AVAILABLE']) {
-      expect(BikeMapper.statusFromString(invalid), BikeStatus.unavailable);
+      expect(bikeStatusFromString(invalid), BikeStatus.unavailable);
     }
   });
 
@@ -65,9 +89,7 @@ void main() {
       } else {
         db.documents['bikes/A']!['status'] = raw;
       }
-      final mapped = BikeMapper.fromDoc(
-        MemorySnapshot('A', db.documents['bikes/A']),
-      );
+      final mapped = bikeFromDoc(MemorySnapshot('A', db.documents['bikes/A']));
       expect(mapped.status, BikeStatus.unavailable);
       await expectLater(
         assign('alice', '', 'A'),
@@ -96,6 +118,28 @@ void main() {
     expect(db.documents['bikes/A']!['status'], 'rented');
   });
 
+  test('Bike assignment, replacement and return messages have no server read field', () async {
+    client('alice', '');
+    await create('A');
+    await create('B');
+    await assign('alice', '', 'A');
+    await assign('alice', 'A', 'B');
+    await assign('alice', 'B', '');
+    final messages = db.documents.entries
+        .where((entry) => entry.key.startsWith('messages/'))
+        .map((entry) => entry.value);
+    expect(messages, hasLength(3));
+    expect(messages.map((message) => message['title']), [
+      'Bike Assigned',
+      'Bike Changed',
+      'Bike Returned',
+    ]);
+    for (final message in messages) {
+      expect(message.containsKey('read'), isFalse);
+      expect(message['type'], 'bikeAssignment');
+      expect(message['pushRequested'], isTrue);
+    }
+  });
   test('Bike IDs are normalized and invalid IDs rejected', () {
     expect(BikeService.normalizeId(' zm-01 '), 'ZM-01');
     expect(BikeService.validateId('zm-01'), isNull);
@@ -253,9 +297,7 @@ void main() {
       client('alice', '');
       await create('A');
       db.documents['bikes/A']!['status'] = 'free';
-      final legacy = BikeMapper.fromDoc(
-        MemorySnapshot('A', db.documents['bikes/A']),
-      );
+      final legacy = bikeFromDoc(MemorySnapshot('A', db.documents['bikes/A']));
       expect(legacy.status, BikeStatus.available);
       await service.updateBike(
         legacy,
@@ -268,9 +310,48 @@ void main() {
       db.documents['bikes/A']!['status'] = 'assigned';
       await assign('alice', 'A', '', returned: BikeStatus.sold);
       expect(db.documents['bikes/A']!['status'], 'sold');
-      expect(BikeMapper.statusFromString('busy'), BikeStatus.unavailable);
+      expect(bikeStatusFromString('busy'), BikeStatus.unavailable);
     },
   );
+
+  test('Manual inventory status only writes status and version; stale/assigned updates reject', () async {
+    await create('A');
+    db.documents['bikes/A']!['notes'] = 'fixed note';
+    db.documents['bikes/A']!['extra'] = 'untouched';
+    final before = Map<String, dynamic>.from(db.documents['bikes/A']!);
+    final original = bikeFromDoc(MemorySnapshot('A', before));
+    await service.updateBikeStatus(original, BikeStatus.unavailable);
+    final after = db.documents['bikes/A']!;
+    expect(after, {
+      ...before,
+      'status': 'unavailable',
+      'updatedAt': after['updatedAt'],
+    });
+    await expectLater(
+      service.updateBikeStatus(original, BikeStatus.sold),
+      throwsA(isA<BikeException>()),
+    );
+    final latest = bikeFromDoc(MemorySnapshot('A', after));
+    await expectLater(
+      service.updateBikeStatus(latest, BikeStatus.rented),
+      throwsA(isA<BikeException>()),
+    );
+    await service.updateBikeStatus(latest, BikeStatus.available);
+    final available = bikeFromDoc(MemorySnapshot('A', db.documents['bikes/A']));
+    client('alice', '');
+    await assign('alice', '', 'A');
+    await expectLater(
+      service.updateBikeStatus(available, BikeStatus.sold),
+      throwsA(isA<BikeException>()),
+    );
+    final rented = bikeFromDoc(MemorySnapshot('A', db.documents['bikes/A']));
+    await expectLater(
+      service.updateBikeStatus(rented, BikeStatus.available),
+      throwsA(isA<BikeException>()),
+    );
+    expect(db.documents['bikes/A']!['status'], 'rented');
+    expect(db.documents['clients/alice']!['bikeNumber'], 'A');
+  });
 
   test('Sold bikes stay in inventory but cannot be rented', () async {
     client('alice', '');
@@ -362,9 +443,7 @@ void main() {
   );
   test('Bike edited while confirmation is open cannot be deleted', () async {
     await create('A');
-    final reviewed = BikeMapper.fromDoc(
-      MemorySnapshot('A', db.documents['bikes/A']),
-    );
+    final reviewed = bikeFromDoc(MemorySnapshot('A', db.documents['bikes/A']));
     db.documents['bikes/A']!['mainBatteryId'] = 'REPLACEMENT';
     await expectLater(
       service.deleteBike('A', expectedBike: reviewed),

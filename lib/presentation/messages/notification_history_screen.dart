@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:ebike_admin/domain/repositories/admin_repository.dart';
 import 'package:ebike_admin/core/di/dependencies.dart';
 import 'package:ebike_admin/presentation/common/theme.dart';
+import 'package:ebike_admin/presentation/common/widgets/rental_header.dart';
 import 'package:ebike_admin/presentation/messages/widgets/notification_tile.dart';
 
 class NotificationHistoryScreen extends ConsumerStatefulWidget {
@@ -41,7 +42,8 @@ class _NotificationHistoryScreenState
   Widget build(BuildContext context) {
     ref.watch(_filter);
     return Scaffold(
-      appBar: AppBar(title: const Text('Message History')),
+      backgroundColor: AppColors.background,
+      appBar: const RentalHeader(title: 'Message History', showBack: true),
       body: Consumer(
         builder: (context, ref, _) {
           final snapshot = ref.watch(clientsProvider(_firestore));
@@ -60,29 +62,60 @@ class _NotificationHistoryScreenState
           return Column(
             children: [
               Padding(
-                padding: const EdgeInsets.all(16),
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey(view.selected),
-                  initialValue: view.selected,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Filter by client',
-                  ),
-                  items: [
-                    const DropdownMenuItem(
-                      value: '',
-                      child: Text('All Clients'),
-                    ),
-                    for (final client in view.clients)
-                      DropdownMenuItem(
-                        value: client.id,
-                        child: Text(
-                          client.label,
-                          overflow: TextOverflow.ellipsis,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(left: 3, bottom: 6),
+                      child: Text(
+                        'Filter by client',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
+                          fontSize: 12,
                         ),
                       ),
+                    ),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey(view.selected),
+                      initialValue: view.selected,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        filled: true,
+                        fillColor: AppColors.surface,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: AppColors.border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: AppColors.border),
+                        ),
+                      ),
+                      items: [
+                        const DropdownMenuItem(
+                          value: '',
+                          child: Text('All Clients'),
+                        ),
+                        for (final client in view.clients)
+                          DropdownMenuItem(
+                            value: client.id,
+                            child: Text(
+                              client.label,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (value) =>
+                          ref.read(_filter.notifier).set(value),
+                    ),
                   ],
-                  onChanged: (value) => ref.read(_filter.notifier).set(value),
                 ),
               ),
               Expanded(
@@ -177,7 +210,11 @@ class _NotificationHistoryListState
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
           child: Text(
             view.countLabel,
-            style: const TextStyle(color: AppColors.textSecondary),
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+            ),
           ),
         ),
         Expanded(

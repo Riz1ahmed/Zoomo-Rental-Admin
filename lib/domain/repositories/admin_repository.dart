@@ -14,32 +14,44 @@ abstract interface class ClientRepository {
   Stream<List<ClientModel>> watchClients();
   Future<ClientModel?> getClient(String id);
   Future<bool> usernameExists(String username);
-  Future<void> createClient(
-      {required String username, required String password});
+  Future<void> createClient({
+    required String username,
+    required String password,
+  });
   Future<void> updateClient(String id, Map<String, dynamic> fields);
-  Future<void> setStatus(String id, ClientStatus status);
-  Future<void> setInactive(String id,
-      {required bool inactive, required ClientStatus expectedStatus});
+  Future<bool> setStatus(String id, ClientStatus status);
+  Future<bool> setInactive(
+    String id, {
+    required bool inactive,
+    required ClientStatus expectedStatus,
+  });
   Future<bool> confirmClient(String id, DateTime? reviewedInfoUpdatedAt);
-  Future<void> deleteClient(String id,
-      {String? expectedUsername, String? expectedBikeNumber});
+  Future<void> deleteClient(
+    String id, {
+    String? expectedUsername,
+    String? expectedBikeNumber,
+  });
 }
 
 abstract interface class PaymentRepository {
   Future<PaymentConfirmationResult> confirmPayment(
-      String clientId, DateTime expectedPaymentDate);
-  Future<PaymentHistoryPage> loadPaymentHistory(
-      {String? clientId,
-      String? billingMonth,
-      PageCursor? cursor,
-      int limit = 30});
+    String clientId,
+    DateTime expectedPaymentDate,
+  );
+  Future<PaymentHistoryPage> loadPaymentHistory({
+    String? clientId,
+    String? billingMonth,
+    PageCursor? cursor,
+    int limit = 30,
+  });
 }
 
 abstract interface class MessageRepository {
   Future<void> sendNotification(String clientId, String title, String message);
   Stream<List<ClientNotification>> watchRecentNotifications(
-      List<String> clientIds,
-      {int limit = 5});
+    List<String> clientIds, {
+    int limit = 5,
+  });
   NotificationHistoryPager notificationHistory(List<String> clientIds);
   Future<int> notificationCount(List<String> clientIds);
 }

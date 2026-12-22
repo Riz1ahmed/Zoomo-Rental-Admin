@@ -1,9 +1,12 @@
+import 'package:ebike_admin/presentation/common/username_display.dart';
+
 import 'dart:convert';
 
 import 'package:ebike_admin/domain/entities/client_model.dart';
 import 'package:ebike_admin/domain/entities/payment_record.dart';
 import 'package:ebike_admin/presentation/payments/payment_history_notifier.dart';
 import 'package:intl/intl.dart';
+import 'package:ebike_admin/presentation/common/rental_amount.dart';
 
 typedef PaymentClientOption = ({String id, String label});
 
@@ -60,36 +63,41 @@ class PaymentHistoryFilterView {
 
 class PaymentTileView {
   final String? header;
-  final String title, subtitle, amount;
-  final bool isThreeLine;
+  final String title, usernameLabel, subtitle, amount;
+  final bool deletedClient;
   const PaymentTileView({
     required this.header,
     required this.title,
+    required this.usernameLabel,
+    required this.deletedClient,
     required this.subtitle,
     required this.amount,
-    required this.isThreeLine,
   });
 
   factory PaymentTileView.fromRecord(
     PaymentRecord record, {
     String? previousMonth,
+    Set<String>? knownClientIds,
   }) {
     final confirmed = record.confirmedAt == null
         ? 'Confirmation pending'
         : DateFormat('dd/MM/yy, HH:mm').format(record.confirmedAt!);
-    final due = record.dueDate == null
-        ? null
-        : DateFormat('dd/MM/yy').format(record.dueDate!);
     return PaymentTileView(
       header: previousMonth == record.billingMonth
           ? null
           : PaymentRecord.monthLabel(record.billingMonth),
-      title: record.clientLabel.isEmpty ? record.clientId : record.clientLabel,
-      subtitle: due == null
-          ? 'Confirmed: $confirmed'
-          : 'Due: $due\nConfirmed: $confirmed',
-      amount: record.amount.isEmpty ? 'Amount not set' : record.amount,
-      isThreeLine: due != null,
+      title: record.clientName.trim().isNotEmpty
+          ? record.clientName
+          : record.username.trim().isEmpty
+          ? record.clientId
+          : '',
+      usernameLabel: usernameDisplay(record.username),
+      deletedClient:
+          knownClientIds != null && !knownClientIds.contains(record.clientId),
+      subtitle: 'Confirmed: $confirmed',
+      amount: record.amount.isEmpty
+          ? 'Amount not set'
+          : formatEuroAmount(record.amount),
     );
   }
 }
@@ -101,12 +109,19 @@ class PaymentHistoryView {
   final PaymentHistoryFooter footer;
   const PaymentHistoryView(this.records, this.footer);
 
-  factory PaymentHistoryView.from(PaymentHistoryState state) {
+  factory PaymentHistoryView.from(
+    PaymentHistoryState state, {
+    Set<String>? knownClientIds,
+  }) {
     String? previousMonth;
     final rows = <PaymentTileView>[];
     for (final record in state.records) {
       rows.add(
-        PaymentTileView.fromRecord(record, previousMonth: previousMonth),
+        PaymentTileView.fromRecord(
+          record,
+          previousMonth: previousMonth,
+          knownClientIds: knownClientIds,
+        ),
       );
       previousMonth = record.billingMonth;
     }

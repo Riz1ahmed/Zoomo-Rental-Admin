@@ -44,7 +44,7 @@ void main() {
     final client = ClientModel(
         id: 'x',
         username: 'x',
-        password: '',
+
         nextPaymentDate: DateTime(2027, 1, 1),
         paymentDayOfMonth: 1);
     final useCases = ClientUseCases(_ClientRepository());

@@ -9,4 +9,10 @@ function buildPayload(id, message) {
     apns: {headers: {'apns-collapse-id': id.slice(0, 64)}, payload: {aps: {sound: 'default'}}},
   };
 }
-module.exports = {legacyMessageId, buildPayload};
+// Both the live legacy bridge and offline migration must discard the old
+// server-side read flag. Everything else remains unchanged.
+function copyLegacyMessage(source, metadata) {
+  const {read: _legacyRead, ...message} = {...source, ...metadata};
+  return message;
+}
+module.exports = {legacyMessageId, buildPayload, copyLegacyMessage};

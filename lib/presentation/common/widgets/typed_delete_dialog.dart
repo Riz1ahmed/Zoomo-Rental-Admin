@@ -1,3 +1,7 @@
+import 'package:ebike_admin/presentation/common/widgets/rental_dialog.dart';
+
+import '../rental_design.dart';
+
 import 'package:ebike_admin/presentation/common/typed_delete_notifier.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
@@ -64,70 +68,112 @@ class _TypedDeleteDialogState extends ConsumerState<_TypedDeleteDialog> {
     ref.watch(_provider);
     return PopScope(
       canPop: !_busy,
-      child: AlertDialog(
-        title: Text(widget.title),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(widget.explanation),
-              const SizedBox(height: 16),
-              for (final point in widget.bulletPoints) _bullet(Text(point)),
-              _bullet(const Text('This cannot be undone.')),
-              _bullet(
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      const TextSpan(text: 'Type '),
-                      TextSpan(
-                        text: widget.identifier,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                          fontWeight: FontWeight.bold,
-                        ),
+      child: RentalDialog(
+        title: widget.title,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.explanation,
+              style: const TextStyle(fontSize: 13, color: RentalDesign.muted),
+            ),
+            const SizedBox(height: 16),
+            for (final point in widget.bulletPoints) _bullet(Text(point)),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: RentalDesign.dangerTint,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: const Text(
+                'This cannot be undone.',
+                style: TextStyle(
+                  color: RentalDesign.danger,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _bullet(
+              Text.rich(
+                TextSpan(
+                  children: [
+                    const TextSpan(text: 'Type '),
+                    TextSpan(
+                      text: widget.identifier,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontWeight: FontWeight.bold,
                       ),
-                      const TextSpan(text: ' to confirm.'),
-                    ],
-                  ),
+                    ),
+                    const TextSpan(text: ' to confirm.'),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
-              TextField(
-                enabled: !_busy,
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: const InputDecoration(labelText: 'Confirmation'),
-                onChanged: (value) => ref.read(_provider.notifier).type(value),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              enabled: !_busy,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: const InputDecoration(hintText: 'Enter confirmation'),
+              onChanged: (value) => ref.read(_provider.notifier).type(value),
+            ),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-              if (_error != null)
-                Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-            ],
-          ),
+          ],
         ),
         actions: [
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-            onPressed: !_state.canDelete
-                ? null
-                : () async {
-                    final deleted = await ref
-                        .read(_provider.notifier)
-                        .delete(widget.onDelete);
-                    if (deleted && context.mounted) {
-                      Navigator.pop(context, true);
-                    }
-                  },
-            child: Text(_state.actionLabel),
+          Row(
+            children: [
+              Expanded(
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    backgroundColor: RentalDesign.surface,
+                    foregroundColor: RentalDesign.ink,
+                    minimumSize: const Size(0, 46),
+                    side: const BorderSide(color: RentalDesign.border),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: _busy ? null : () => Navigator.pop(context, false),
+                  child: const Text('Cancel'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: RentalDesign.danger,
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: RentalDesign.border,
+                    disabledForegroundColor: RentalDesign.muted,
+                    minimumSize: const Size(0, 46),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: !_state.canDelete
+                      ? null
+                      : () async {
+                          final deleted = await ref
+                              .read(_provider.notifier)
+                              .delete(widget.onDelete);
+                          if (deleted && context.mounted) {
+                            Navigator.pop(context, true);
+                          }
+                        },
+                  child: Text(_state.actionLabel),
+                ),
+              ),
+            ],
           ),
         ],
       ),

@@ -1,3 +1,5 @@
+import 'battery.dart';
+
 /// Lifecycle of a client account.
 /// pendingInfo        -> client hasn't filled the info form yet
 /// pendingConfirmation-> client submitted, waiting for admin to confirm
@@ -54,12 +56,10 @@ enum ClientFilter {
 class ClientModel {
   final String id; // Firestore doc id
   final String username;
-  final String password; // plain text by design (see README note)
   final String fullName;
   final String phone;
   final String bikeNumber;
-  final String battery1;
-  final String battery2;
+  final List<Battery> batteries;
   final String rentalAmount;
   final bool showRentalAmount;
   final String referrerName;
@@ -71,18 +71,15 @@ class ClientModel {
   final DateTime? nextPaymentDate;
   final int? paymentDayOfMonth;
   final ClientStatus status;
-  final DateTime? createdAt;
   final DateTime? infoUpdatedAt;
 
   ClientModel({
     required this.id,
     required this.username,
-    required this.password,
     this.fullName = '',
     this.phone = '',
     this.bikeNumber = '',
-    this.battery1 = '',
-    this.battery2 = '',
+    List<Battery> batteries = const [],
     this.rentalAmount = '',
     this.showRentalAmount = false,
     this.referrerName = '',
@@ -94,16 +91,14 @@ class ClientModel {
     this.nextPaymentDate,
     this.paymentDayOfMonth,
     this.status = ClientStatus.pendingInfo,
-    this.createdAt,
     this.infoUpdatedAt,
-  });
+  }) : batteries = List.unmodifiable(batteries);
 
   ClientModel copyWith({
     String? fullName,
     String? phone,
     String? bikeNumber,
-    String? battery1,
-    String? battery2,
+    List<Battery>? batteries,
     String? rentalAmount,
     bool? showRentalAmount,
     String? referrerName,
@@ -116,12 +111,10 @@ class ClientModel {
     return ClientModel(
       id: id,
       username: username,
-      password: password,
       fullName: fullName ?? this.fullName,
       phone: phone ?? this.phone,
       bikeNumber: bikeNumber ?? this.bikeNumber,
-      battery1: battery1 ?? this.battery1,
-      battery2: battery2 ?? this.battery2,
+      batteries: batteries ?? this.batteries,
       rentalAmount: rentalAmount ?? this.rentalAmount,
       showRentalAmount: showRentalAmount ?? this.showRentalAmount,
       referrerName: referrerName ?? this.referrerName,
@@ -133,8 +126,9 @@ class ClientModel {
       nextPaymentDate: nextPaymentDate ?? this.nextPaymentDate,
       paymentDayOfMonth: paymentDayOfMonth ?? this.paymentDayOfMonth,
       status: status ?? this.status,
-      createdAt: createdAt,
       infoUpdatedAt: infoUpdatedAt,
     );
   }
 }
+
+typedef BatteryEdit = ({List<Battery> original, List<Battery> updated});

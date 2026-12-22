@@ -1,3 +1,4 @@
+import 'package:ebike_admin/presentation/common/widgets/rental_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:ebike_admin/presentation/messages/message_history_view.dart';
 
@@ -18,16 +19,15 @@ class NotificationTile extends StatelessWidget {
   void _showDetails(BuildContext context) {
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        scrollable: true,
-        title: Text(view.title),
+      builder: (dialogContext) => RentalDialog(
+        title: view.title,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               view.recipientLabel,
-              style: const TextStyle(color: AppColors.primary),
+              style: const TextStyle(color: AppColors.primaryDark),
             ),
             const SizedBox(height: 4),
             Text(
@@ -56,6 +56,13 @@ class NotificationTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
+      color: AppColors.surface,
+      elevation: 0,
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: AppColors.border),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _showDetails(context),
@@ -110,7 +117,11 @@ class NotificationTile extends StatelessWidget {
                       view.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -118,7 +129,7 @@ class NotificationTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: AppColors.primary,
+                        color: AppColors.primaryDark,
                         fontSize: 12,
                       ),
                     ),
@@ -126,6 +137,10 @@ class NotificationTile extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         view.message,
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 12,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),

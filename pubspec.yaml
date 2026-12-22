@@ -17,12 +17,17 @@ dependencies:
   shared_preferences: ^2.3.2
   share_plus: ^13.3.0
   flutter_riverpod: ^3.5.0
+  freezed_annotation: ^3.1.0
+  json_annotation: ^4.12.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
   flutter_launcher_icons: ^0.14.4
+  freezed: ^4.0.3
+  json_serializable: ^6.15.2
+  build_runner: ^2.17.2
 
 flutter:
   uses-material-design: true
@@ -36,8 +41,8 @@ flutter_launcher_icons:
   min_sdk_android: 21 # android min sdk min:16, default 21
   # From android 12 logo use as adaptive(inside a box). If not set it manually,
   # the default logo will be used, doesn't look good.
-  adaptive_icon_background: "#FFFFFF" #Background color for icon
-  adaptive_icon_foreground: "assets/image/logo/app_logo_square.png"
+  adaptive_icon_background: "#EAFD35" #Background color for icon
+  adaptive_icon_foreground: "assets/image/logo/app_logo_foreground.png"
 
   #iOS,
   #  ios: true
@@ -46,7 +51,7 @@ flutter_launcher_icons:
 
   web:
     generate: true
-    image_path: "assets/image/logo/app_logo.png"
+    image_path: "assets/image/logo/app_logo_square.png"
     background_color: "#FFFFFF"
     theme_color: "#ababab"
 

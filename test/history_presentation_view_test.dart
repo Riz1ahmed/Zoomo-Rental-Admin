@@ -8,8 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   final clients = [
-    ClientModel(id: '1', username: 'z', password: '', fullName: 'Alice'),
-    ClientModel(id: '2', username: 'A', password: '', fullName: 'Zed'),
+    ClientModel(id: '1', username: 'z', fullName: 'Alice'),
+    ClientModel(id: '2', username: 'A', fullName: 'Zed'),
   ];
 
   test('Payment and message filter views keep their original distinct sorting and unknown selections', () {
@@ -56,13 +56,14 @@ void main() {
         loading: false,
         failed: false,
       ));
+      expect(records.first.dueDate, DateTime(2027, 1, 20));
       expect(view.records.first.header, 'January 2027');
       expect(view.records.last.header, isNull);
       expect(view.records.first.title, 'a');
-      expect(
-        view.records.first.subtitle,
-        'Due: 20/01/27\nConfirmed: 20/12/26, 03:19',
-      );
+      expect(view.records.first.subtitle, 'Confirmed: 20/12/26, 03:19');
+      expect(view.records.first.amount, '€120');
+      expect(view.records.last.title, isEmpty);
+      expect(view.records.last.usernameLabel, '@b');
       expect(view.records.last.amount, 'Amount not set');
       expect(view.records.last.subtitle, 'Confirmed: Confirmation pending');
     },

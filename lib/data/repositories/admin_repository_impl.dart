@@ -25,53 +25,67 @@ class AdminRepositoryImpl implements AdminRepository {
   Future<bool> usernameExists(String username) =>
       source.usernameExists(username);
   @override
-  Future<void> createClient(
-          {required String username, required String password}) =>
-      source.createClient(username: username, password: password);
+  Future<void> createClient({
+    required String username,
+    required String password,
+  }) => source.createClient(username: username, password: password);
   @override
   Future<void> updateClient(String id, Map<String, dynamic> fields) =>
       source.updateClient(id, fields);
   @override
-  Future<void> setStatus(String id, ClientStatus status) =>
+  Future<bool> setStatus(String id, ClientStatus status) =>
       source.setStatus(id, status);
   @override
-  Future<void> setInactive(String id,
-          {required bool inactive, required ClientStatus expectedStatus}) =>
-      source.setInactive(id,
-          inactive: inactive, expectedStatus: expectedStatus);
+  Future<bool> setInactive(
+    String id, {
+    required bool inactive,
+    required ClientStatus expectedStatus,
+  }) => source.setInactive(
+    id,
+    inactive: inactive,
+    expectedStatus: expectedStatus,
+  );
   @override
   Future<bool> confirmClient(String id, DateTime? reviewedInfoUpdatedAt) =>
       source.confirmClient(id, reviewedInfoUpdatedAt);
   @override
-  Future<void> deleteClient(String id,
-          {String? expectedUsername, String? expectedBikeNumber}) =>
-      source.deleteClient(id,
-          expectedUsername: expectedUsername,
-          expectedBikeNumber: expectedBikeNumber);
+  Future<void> deleteClient(
+    String id, {
+    String? expectedUsername,
+    String? expectedBikeNumber,
+  }) => source.deleteClient(
+    id,
+    expectedUsername: expectedUsername,
+    expectedBikeNumber: expectedBikeNumber,
+  );
   @override
   Future<PaymentConfirmationResult> confirmPayment(
-          String clientId, DateTime expectedPaymentDate) =>
-      source.confirmPayment(clientId, expectedPaymentDate);
+    String clientId,
+    DateTime expectedPaymentDate,
+  ) => source.confirmPayment(clientId, expectedPaymentDate);
   @override
-  Future<PaymentHistoryPage> loadPaymentHistory(
-          {String? clientId,
-          String? billingMonth,
-          PageCursor? cursor,
-          int limit = 30}) =>
-      source.loadPaymentHistory(
-          clientId: clientId,
-          billingMonth: billingMonth,
-          cursor: cursor,
-          limit: limit);
+  Future<PaymentHistoryPage> loadPaymentHistory({
+    String? clientId,
+    String? billingMonth,
+    PageCursor? cursor,
+    int limit = 30,
+  }) => source.loadPaymentHistory(
+    clientId: clientId,
+    billingMonth: billingMonth,
+    cursor: cursor,
+    limit: limit,
+  );
   @override
   Future<void> sendNotification(
-          String clientId, String title, String message) =>
-      source.sendNotification(clientId, title, message);
+    String clientId,
+    String title,
+    String message,
+  ) => source.sendNotification(clientId, title, message);
   @override
   Stream<List<ClientNotification>> watchRecentNotifications(
-          List<String> clientIds,
-          {int limit = 5}) =>
-      source.watchRecentNotifications(clientIds, limit: limit);
+    List<String> clientIds, {
+    int limit = 5,
+  }) => source.watchRecentNotifications(clientIds, limit: limit);
   @override
   NotificationHistoryPager notificationHistory(List<String> clientIds) =>
       source.notificationHistory(clientIds);

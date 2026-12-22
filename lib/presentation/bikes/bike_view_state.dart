@@ -1,27 +1,57 @@
+import 'package:ebike_admin/domain/usecases/bike_usecases.dart';
 import 'package:ebike_admin/domain/entities/bike.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
 import 'package:flutter/material.dart';
+import 'package:ebike_admin/presentation/common/rental_design.dart';
 
-typedef BikeStatusView = ({String label, Color color});
-typedef BikeColorView = ({String label, Color color});
+typedef BikeStatusView = ({String label, Color color, Color background});
+typedef BikeColorView = ({
+  String label,
+  Color color,
+  Color background,
+  Color? borderColor,
+});
 typedef BikeStatusOption = ({BikeStatus value, String label});
 typedef BikeColorOption = ({String value, String label});
 typedef BikeFilterChip = ({BikeStatus? value, String label, bool selected});
 typedef BikeClientRow = ({String id, String title, String username});
 
 BikeStatusView bikeStatusView(BikeStatus status) => switch (status) {
-  BikeStatus.available => (label: 'Available', color: Colors.green.shade800),
-  BikeStatus.rented => (label: 'Rented', color: Colors.red.shade700),
+  BikeStatus.available => (
+    label: 'Available',
+    color: Colors.green.shade800,
+    background: const Color(0xFFE4F1E6),
+  ),
+  BikeStatus.rented => (
+    label: 'Rented',
+    color: Colors.red.shade700,
+    background: const Color(0xFFFCE8E6),
+  ),
   BikeStatus.unavailable => (
     label: 'Unavailable',
     color: Colors.amber.shade900,
+    background: const Color(0xFFFFF4D9),
   ),
-  BikeStatus.sold => (label: 'Sold', color: Colors.grey.shade700),
+  BikeStatus.sold => (
+    label: 'Sold',
+    color: Colors.grey.shade700,
+    background: const Color(0xFFF0F1EE),
+  ),
 };
 
 BikeColorView bikeColorView(String color) => color == 'white'
-    ? (label: 'White', color: Colors.white)
-    : (label: 'Black', color: Colors.black);
+    ? (
+        label: 'White',
+        color: Colors.white,
+        background: RentalDesign.ink,
+        borderColor: null,
+      )
+    : (
+        label: 'Black',
+        color: Colors.black,
+        background: RentalDesign.background,
+        borderColor: RentalDesign.muted.withValues(alpha: 0.45),
+      );
 
 const bikeSelectableStatuses = [
   (value: BikeStatus.available, label: 'Available'),
@@ -49,13 +79,30 @@ class BikeRowView {
   const BikeRowView(this.bike);
 
   String get id => bike.id;
-  String get batteryLabel => 'Battery: ${bike.mainBatteryId}';
-  String get batteryId => bike.mainBatteryId;
   BikeStatusView get status => bikeStatusView(bike.status);
   BikeColorView get color => bikeColorView(bike.color);
   bool get hasNotes => bike.notes.isNotEmpty;
+  bool get canChangeStatus => BikeUseCases.canChangeStatus(bike);
+  List<BikeStatusOption> get statusOptions => bikeSelectableStatuses;
+  bool isCurrentStatus(BikeStatus value) => bike.status == value;
   bool get showAssignedClients => bike.status == BikeStatus.rented;
-  String get notes => bike.notes;
+  String get notes => hasNotes ? bike.notes : 'No notes added';
+  ({String title, String message}) statusConfirmation(BikeStatus target) =>
+      switch (target) {
+        BikeStatus.available => (
+          title: 'Mark bike as available?',
+          message: '$id will be available for rental.',
+        ),
+        BikeStatus.unavailable => (
+          title: 'Mark bike as unavailable?',
+          message: '$id will not be available for rental.',
+        ),
+        BikeStatus.sold => (
+          title: 'Mark bike as sold?',
+          message: '$id will no longer be available for rental.',
+        ),
+        BikeStatus.rented => throw ArgumentError('Assign the bike to rent it.'),
+      };
   String get deleteTitle => 'Delete bike ${bike.id}?';
 }
 

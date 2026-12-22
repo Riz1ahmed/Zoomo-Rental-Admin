@@ -40,6 +40,12 @@ class BikeListViewState {
   });
   String get title => picking ? 'Choose an Available Bike' : 'Bikes';
   bool get showActions => !picking;
+  String? get subtitle => picking ? null : 'Manage your fleet';
+  String get countLabel {
+    final count = rows.value?.length ?? 0;
+    return '$count ${count == 1 ? 'bike' : 'bikes'}';
+  }
+
   String get emptyMessage =>
       picking ? 'No available bikes found.' : 'No bikes found.';
   List<BikeFilterChip> get chips => bikeFilterChips(status);

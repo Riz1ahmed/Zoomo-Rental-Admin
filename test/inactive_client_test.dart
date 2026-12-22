@@ -1,4 +1,4 @@
-import 'package:ebike_admin/data/models/client_mapper.dart';
+import 'package:ebike_admin/data/models/client_data_model.dart';
 import 'package:ebike_admin/core/errors/bike_error.dart';
 import 'package:ebike_admin/domain/entities/bike.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
@@ -32,14 +32,14 @@ void main() {
       final client = ClientModel(
         id: 'alice',
         username: 'alice',
-        password: '',
+
         status: ClientStatus.inactive,
         nextPaymentDate: now,
       );
       for (final filter in ClientFilter.values) {
         expect(filter.matches(client, now), filter == ClientFilter.inactive);
       }
-      expect(ClientMapper.statusFromString('inactive'), ClientStatus.inactive);
+      expect(clientStatusFromString('inactive'), ClientStatus.inactive);
     },
   );
   test(

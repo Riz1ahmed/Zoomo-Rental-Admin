@@ -1,3 +1,6 @@
+import 'package:ebike_admin/domain/entities/battery.dart';
+import 'package:ebike_admin/core/utils/phone_utils.dart';
+import 'package:ebike_admin/core/utils/username_utils.dart';
 import 'package:ebike_admin/domain/repositories/admin_repository.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
 
@@ -7,8 +10,14 @@ class ClientUseCases {
   Stream<List<ClientModel>> watchClients() => repository.watchClients();
   Future<ClientModel?> getClient(String id) =>
       repository.getClient(id).timeout(const Duration(seconds: 15));
-  Future<void> createClient(String username, String password) =>
-      repository.createClient(username: username, password: password);
+  Future<void> createClient(String username, String password) async {
+    final error = validateClientUsername(username);
+    if (error != null) throw ArgumentError(error);
+    await repository.createClient(
+      username: normalizeClientUsername(username),
+      password: password,
+    );
+  }
 
   static bool canConfirm(ClientModel client) =>
       client.status == ClientStatus.pendingConfirmation;
@@ -31,8 +40,7 @@ class ClientUseCases {
     ClientModel original, {
     required String fullName,
     required String phone,
-    required String battery1,
-    required String battery2,
+    required List<Battery> batteries,
     required String rentalAmount,
     required String referrerName,
     required String referrerPhone,
@@ -42,12 +50,16 @@ class ClientUseCases {
     final dateChanged = hasDateChange(original, selectedDate);
     return original.copyWith(
       fullName: fullName.trim(),
-      phone: phone.trim(),
-      battery1: battery1.trim(),
-      battery2: battery2.trim(),
+      phone: prepareEditedPhoneNumber(phone, original.phone),
+      batteries: sameBatteries(batteries, original.batteries)
+          ? original.batteries
+          : validateBatteries(batteries),
       rentalAmount: rentalAmount.trim(),
       referrerName: referrerName.trim(),
-      referrerPhone: referrerPhone.trim(),
+      referrerPhone: prepareEditedPhoneNumber(
+        referrerPhone,
+        original.referrerPhone,
+      ),
       address: address.trim(),
       nextPaymentDate: selectedDate,
       paymentDayOfMonth: dateChanged ? selectedDate!.day : null,
@@ -63,36 +75,49 @@ class ClientUseCases {
     ClientModel original,
     ClientModel updated, {
     required bool dateChanged,
-  }) => {
-    if (updated.fullName != original.fullName) 'fullName': updated.fullName,
-    if (updated.phone != original.phone) 'phone': updated.phone,
-    if (updated.battery1 != original.battery1) 'battery1': updated.battery1,
-    if (updated.battery2 != original.battery2) 'battery2': updated.battery2,
-    if (updated.rentalAmount != original.rentalAmount)
-      'rentalAmount': updated.rentalAmount,
-    if (updated.referrerName != original.referrerName)
-      'referrerName': updated.referrerName,
-    if (updated.referrerPhone != original.referrerPhone)
-      'referrerPhone': updated.referrerPhone,
-    if (updated.address != original.address) 'address': updated.address,
-    if (dateChanged) ...{
-      'nextPaymentDate': updated.nextPaymentDate,
-      'paymentDayOfMonth': updated.paymentDayOfMonth,
-    },
-  };
+  }) {
+    final phoneError = validateEditedPhoneNumber(updated.phone, original.phone);
+    final referrerError = validateEditedPhoneNumber(
+      updated.referrerPhone,
+      original.referrerPhone,
+    );
+    if (phoneError != null) throw FormatException(phoneError);
+    if (referrerError != null) throw FormatException(referrerError);
+    return {
+      if (updated.fullName != original.fullName) 'fullName': updated.fullName,
+      if (updated.phone != original.phone) 'phone': updated.phone,
+      if (!sameBatteries(updated.batteries, original.batteries))
+        'batteries': (
+          original: original.batteries,
+          updated: validateBatteries(updated.batteries),
+        ),
+      if (updated.rentalAmount != original.rentalAmount)
+        'rentalAmount': updated.rentalAmount,
+      if (updated.referrerName != original.referrerName)
+        'referrerName': updated.referrerName,
+      if (updated.referrerPhone != original.referrerPhone)
+        'referrerPhone': updated.referrerPhone,
+      if (updated.address != original.address) 'address': updated.address,
+      if (dateChanged) ...{
+        'nextPaymentDate': updated.nextPaymentDate,
+        'paymentDayOfMonth': updated.paymentDayOfMonth,
+      },
+    };
+  }
+
   Future<void> saveChanges(String id, Map<String, dynamic> fields) =>
       repository.updateClient(id, fields).timeout(const Duration(seconds: 20));
   Future<void> updateRentalVisibility(String id, bool visible) =>
       saveChanges(id, {'showRentalAmount': visible});
   Future<bool> confirmClient(ClientModel client) =>
       repository.confirmClient(client.id, client.infoUpdatedAt);
-  Future<void> toggleBlock(ClientModel client) => repository.setStatus(
+  Future<bool> toggleBlock(ClientModel client) => repository.setStatus(
     client.id,
     client.status == ClientStatus.blocked
         ? ClientStatus.active
         : ClientStatus.blocked,
   );
-  Future<void> toggleInactive(ClientModel client) => repository.setInactive(
+  Future<bool> toggleInactive(ClientModel client) => repository.setInactive(
     client.id,
     inactive: client.status != ClientStatus.inactive,
     expectedStatus: client.status,

@@ -16,3 +16,18 @@ test('Push includes recipient and message identity, bounded preview, channel and
   assert.equal(payload.android.notification.tag, 'm1');
   assert.equal(payload.android.ttl, 86400000);
 });
+test('Both live and historical legacy copies discard only the top-level server read flag', () => {
+  const {copyLegacyMessage} = require('../message_payload');
+  const other = {title:'Bike assigned',message:'Example',type:'bikeAssignment',readAt:'untouched',nested:{read:true},createdAt:123};
+  for (const read of [true,false,null,'legacy']) {
+    const source = {...other,read};
+    for (const pushRequested of [true,false]) {
+      const metadata = {clientId:'alice',legacyNotificationId:'old',pushRequested};
+      const result = copyLegacyMessage(source,metadata);
+      assert.deepEqual(result,{...other,...metadata});
+      assert.equal(Object.hasOwn(result,'read'),false);
+      assert.equal(Object.hasOwn(source,'read'),true);
+    }
+  }
+  assert.deepEqual(copyLegacyMessage(other,{clientId:'alice'}),{...other,clientId:'alice'});
+});

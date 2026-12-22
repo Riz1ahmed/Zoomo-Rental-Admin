@@ -1,8 +1,9 @@
+import 'package:ebike_admin/data/models/message_data_model.dart';
 import 'package:ebike_admin/domain/repositories/bike_repository.dart';
 import 'package:ebike_admin/core/errors/bike_error.dart';
 import 'package:ebike_admin/core/utils/bike_id_utils.dart';
-import 'package:ebike_admin/data/models/bike_mapper.dart';
-import 'package:ebike_admin/data/models/client_mapper.dart';
+import 'package:ebike_admin/data/models/bike_data_model.dart';
+import 'package:ebike_admin/data/models/client_data_model.dart';
 
 import 'dart:async';
 
@@ -23,7 +24,7 @@ class BikeService implements BikeRepository {
 
   @override
   Stream<List<Bike>> watchBikes() => _bikes.snapshots().map((snapshot) {
-    final bikes = snapshot.docs.map(BikeMapper.fromDoc).toList();
+    final bikes = snapshot.docs.map(bikeFromDoc).toList();
     bikes.sort((a, b) => a.id.compareTo(b.id));
     return bikes;
   });
@@ -34,14 +35,14 @@ class BikeService implements BikeRepository {
     return _bikes
         .doc(normalizeId(id))
         .snapshots()
-        .map((doc) => doc.exists ? BikeMapper.fromDoc(doc) : null);
+        .map((doc) => doc.exists ? bikeFromDoc(doc) : null);
   }
 
   @override
   Stream<List<ClientModel>> watchBikeClients(String id) => _clients
       .where('bikeNumber', isEqualTo: normalizeId(id))
       .snapshots()
-      .map((snapshot) => snapshot.docs.map(ClientMapper.fromDoc).toList());
+      .map((snapshot) => snapshot.docs.map(clientFromDoc).toList());
 
   @override
   Future<bool> idAvailable(String id) async {
@@ -67,21 +68,28 @@ class BikeService implements BikeRepository {
   Future<void> createBike({
     required String id,
     required String color,
-    required String mainBatteryId,
     required BikeStatus status,
     String notes = '',
   }) async {
     id = normalizeId(id);
     final error = validateId(id);
     if (error != null) throw BikeException(error);
-    _validateDetails(color, mainBatteryId, status);
+    if (!['black', 'white'].contains(color) || status == BikeStatus.rented) {
+      throw const BikeException(
+        'Choose a color and select Available, Unavailable or Sold.',
+      );
+    }
     // Existing free-text bike numbers are adopted only when unambiguous.
     final clients = await _clients
         .get(const GetOptions(source: Source.server))
         .timeout(const Duration(seconds: 15));
     final matches = clients.docs
         .where(
-          (doc) => normalizeId(doc.data()['bikeNumber'] as String? ?? '') == id,
+          (doc) =>
+              normalizeId(
+                ClientDataModel.fromJson(doc.data()).bikeNumber ?? '',
+              ) ==
+              id,
         )
         .toList();
     if (matches.length > 1) {
@@ -102,14 +110,16 @@ class BikeService implements BikeRepository {
         final assigned =
             client != null &&
             client.exists &&
-            normalizeId(client.data()!['bikeNumber'] as String? ?? '') == id;
+            normalizeId(
+                  ClientDataModel.fromJson(client.data()!).bikeNumber ?? '',
+                ) ==
+                id;
         tx.set(ref, {
-          'color': color,
-          'mainBatteryId': mainBatteryId.trim(),
-          'status': BikeMapper.statusToString(
-            assigned ? BikeStatus.rented : status,
-          ),
-          'notes': notes.trim(),
+          ...BikeDataModel(
+            color: color,
+            status: bikeStatusToString(assigned ? BikeStatus.rented : status),
+            notes: notes.trim(),
+          ).toJson(),
           'createdAt': FieldValue.serverTimestamp(),
           'updatedAt': FieldValue.serverTimestamp(),
         });
@@ -138,12 +148,11 @@ class BikeService implements BikeRepository {
         final ref = _bikes.doc(original.id);
         final doc = await tx.get(ref);
         if (!doc.exists) throw const BikeException('Bike no longer exists.');
-        final current = doc.data()!;
-        if (BikeMapper.statusFromString(current['status'] as String?) !=
-                original.status ||
-            current['color'] != original.color ||
-            current['mainBatteryId'] != original.mainBatteryId ||
-            (current['notes'] ?? '') != original.notes) {
+        final current = BikeDataModel.fromJson(doc.data()!);
+        if (bikeStatusFromString(current.status) != original.status ||
+            current.color != original.color ||
+            current.mainBatteryId != original.mainBatteryId ||
+            (current.notes ?? '') != original.notes) {
           throw const BikeException(
             'Bike details changed. Reopen this screen and try again.',
           );
@@ -159,8 +168,48 @@ class BikeService implements BikeRepository {
         tx.update(ref, {
           'color': color,
           'mainBatteryId': mainBatteryId.trim(),
-          'status': BikeMapper.statusToString(status),
+          'status': bikeStatusToString(status),
           'notes': notes.trim(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      },
+      timeout: const Duration(seconds: 20),
+      maxAttempts: 3,
+    );
+  }
+
+  /// Manual inventory status changes never write bike metadata.
+  @override
+  Future<void> updateBikeStatus(Bike original, BikeStatus status) async {
+    if (original.status == BikeStatus.rented || status == BikeStatus.rented) {
+      throw const BikeException(
+        'Use the client screen to assign or return a bike.',
+      );
+    }
+    await db.runTransaction(
+      (tx) async {
+        final ref = _bikes.doc(original.id);
+        final doc = await tx.get(ref);
+        if (!doc.exists) throw const BikeException('Bike no longer exists.');
+        final current = bikeFromDoc(doc);
+        if (current.status == BikeStatus.rented) {
+          throw const BikeException(
+            'Use the client screen to assign or return a bike.',
+          );
+        }
+        if (current.status != original.status ||
+            current.color != original.color ||
+            current.mainBatteryId != original.mainBatteryId ||
+            current.notes != original.notes ||
+            current.createdAt != original.createdAt ||
+            current.updatedAt != original.updatedAt) {
+          throw const BikeException(
+            'Bike details changed. Reopen this screen and try again.',
+          );
+        }
+        if (status == original.status) return;
+        tx.update(ref, {
+          'status': bikeStatusToString(status),
           'updatedAt': FieldValue.serverTimestamp(),
         });
       },
@@ -181,7 +230,7 @@ class BikeService implements BikeRepository {
         .get(const GetOptions(source: Source.server))
         .timeout(const Duration(seconds: 15));
     if (expectedBike != null && before.exists) {
-      final current = BikeMapper.fromDoc(before);
+      final current = bikeFromDoc(before);
       if (current.status != expectedBike.status ||
           current.color != expectedBike.color ||
           current.mainBatteryId != expectedBike.mainBatteryId ||
@@ -198,7 +247,11 @@ class BikeService implements BikeRepository {
         .timeout(const Duration(seconds: 15));
     final matches = clients.docs
         .where(
-          (doc) => normalizeId(doc.data()['bikeNumber'] as String? ?? '') == id,
+          (doc) =>
+              normalizeId(
+                ClientDataModel.fromJson(doc.data()).bikeNumber ?? '',
+              ) ==
+              id,
         )
         .toList();
     if (matches.length > 450) {
@@ -209,6 +262,8 @@ class BikeService implements BikeRepository {
     await db.runTransaction(
       (tx) async {
         final current = await tx.get(ref);
+        // Compare raw version fields before decoding: legacy or malformed
+        // timestamps must still trigger the existing concurrency guard.
         if (current.exists != before.exists ||
             current.data()?['updatedAt'] != before.data()?['updatedAt'] ||
             current.data()?['status'] != before.data()?['status']) {
@@ -220,7 +275,9 @@ class BikeService implements BikeRepository {
         for (final match in matches) {
           final client = await tx.get(match.reference);
           if (client.exists &&
-              normalizeId(client.data()!['bikeNumber'] as String? ?? '') ==
+              normalizeId(
+                    ClientDataModel.fromJson(client.data()!).bikeNumber ?? '',
+                  ) ==
                   id) {
             linked.add(match.reference);
           }
@@ -264,12 +321,13 @@ class BikeService implements BikeRepository {
           if (!client.exists) {
             throw const BikeException('Client no longer exists.');
           }
-          if (targetId.isNotEmpty && client.data()!['status'] == 'inactive') {
+          final clientData = ClientDataModel.fromJson(client.data()!);
+          if (targetId.isNotEmpty && clientData.status == 'inactive') {
             throw const BikeException(
               'Reactivate the client before assigning a bike.',
             );
           }
-          if ((client.data()!['bikeNumber'] ?? '') != expectedOldId) {
+          if ((clientData.bikeNumber ?? '') != expectedOldId) {
             throw const BikeException(
               'This client’s bike changed. Reopen the client and try again.',
             );
@@ -279,8 +337,8 @@ class BikeService implements BikeRepository {
           if (targetRef != null &&
               (target == null ||
                   !target.exists ||
-                  BikeMapper.statusFromString(
-                        target.data()!['status'] as String?,
+                  bikeStatusFromString(
+                        BikeDataModel.fromJson(target.data()!).status,
                       ) !=
                       BikeStatus.available)) {
             throw const BikeException(
@@ -293,20 +351,22 @@ class BikeService implements BikeRepository {
           final old = oldRef == null ? null : await tx.get(oldRef);
           // Missing legacy bike documents can be replaced without a migration.
           if (old != null && old.exists) {
-            if (BikeMapper.statusFromString(old.data()!['status'] as String?) !=
+            if (bikeStatusFromString(
+                  BikeDataModel.fromJson(old.data()!).status,
+                ) !=
                 BikeStatus.rented) {
               throw const BikeException(
                 'The old bike’s status is inconsistent. Please review its details.',
               );
             }
             tx.update(oldRef!, {
-              'status': BikeMapper.statusToString(returnedStatus),
+              'status': bikeStatusToString(returnedStatus),
               'updatedAt': FieldValue.serverTimestamp(),
             });
           }
           if (targetRef != null) {
             tx.update(targetRef, {
-              'status': BikeMapper.statusToString(BikeStatus.rented),
+              'status': bikeStatusToString(BikeStatus.rented),
               'updatedAt': FieldValue.serverTimestamp(),
             });
           }
@@ -322,17 +382,18 @@ class BikeService implements BikeRepository {
               ? 'Bike $targetId has been assigned to you.'
               : 'Your bike has been changed from $expectedOldId to $targetId.';
           tx.set(notificationRef, {
-            'clientId': clientId,
-            'username': client.data()!['username'] ?? '',
-            'clientName': client.data()!['fullName'] ?? '',
-            'pushRequested': true,
-            'title': title,
-            'message': message,
-            'type': 'bikeAssignment',
-            'oldBikeNumber': expectedOldId,
-            'newBikeNumber': targetId,
-            'returnedStatus': BikeMapper.statusToString(returnedStatus),
-            'read': false,
+            ...MessageDataModel(
+              clientId: clientId,
+              username: clientData.username ?? '',
+              clientName: clientData.fullName ?? '',
+              pushRequested: true,
+              title: title,
+              message: message,
+              type: 'bikeAssignment',
+              oldBikeNumber: expectedOldId,
+              newBikeNumber: targetId,
+              returnedStatus: bikeStatusToString(returnedStatus),
+            ).toJson(),
             'createdAt': FieldValue.serverTimestamp(),
           });
         },

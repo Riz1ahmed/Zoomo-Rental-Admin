@@ -30,8 +30,8 @@ List<ClientNotification> _batch(
 class _FakeFirestoreService implements FirestoreService {
   final _clients = [
     ClientModel(
-        id: 'alice', username: 'alice', password: '', fullName: 'Alice'),
-    ClientModel(id: 'bob', username: 'bob', password: '', fullName: 'Bob'),
+        id: 'alice', username: 'alice', fullName: 'Alice'),
+    ClientModel(id: 'bob', username: 'bob', fullName: 'Bob'),
   ];
 
   @override

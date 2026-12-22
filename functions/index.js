@@ -3,7 +3,7 @@ const {getFirestore, FieldValue, Timestamp} = require('firebase-admin/firestore'
 const {getMessaging} = require('firebase-admin/messaging');
 const {onDocumentCreated} = require('firebase-functions/v2/firestore');
 const {logger} = require('firebase-functions');
-const {legacyMessageId} = require('./message_payload');
+const {legacyMessageId, copyLegacyMessage} = require('./message_payload');
 initializeApp();
 const db = getFirestore();
 const options = {region: 'europe-west1', memory: '256MiB', maxInstances: 2, minInstances: 0, timeoutSeconds: 120, retry: true};
@@ -16,9 +16,9 @@ exports.bridgeLegacyMessages = onDocumentCreated({...options, document: 'clients
   const client = (await db.doc(`clients/${clientId}`).get()).data() || {};
   const ref = db.doc(`messages/${legacyMessageId(clientId, notificationId)}`);
   try {
-    await ref.create({...source, clientId, username: client.username || '', clientName: client.fullName || '',
+    await ref.create(copyLegacyMessage(source, {clientId, username: client.username || '', clientName: client.fullName || '',
       legacyNotificationId: notificationId, legacyPath: event.data.ref.path,
-      createdAt: source.createdAt || Timestamp.now(), pushRequested: true});
+      createdAt: source.createdAt || Timestamp.now(), pushRequested: true}));
   } catch (error) { if (error.code !== 6) throw error; }
 });
 

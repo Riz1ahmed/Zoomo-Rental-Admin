@@ -1,3 +1,4 @@
+import 'package:ebike_admin/presentation/common/widgets/rental_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ebike_admin/presentation/messages/send_notification_notifier.dart';
 import 'package:flutter/material.dart';
@@ -69,32 +70,30 @@ class _SendNotificationDialogState
   @override
   Widget build(BuildContext context) {
     ref.watch(_provider);
-    return AlertDialog(
-      title: const Text('Send Message'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _titleCtrl,
-              decoration: const InputDecoration(labelText: 'Title'),
-              autofocus: true,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _messageCtrl,
-              decoration: const InputDecoration(labelText: 'Message'),
-              maxLines: 3,
-            ),
-          ],
-        ),
+    return RentalDialog(
+      title: 'Send Message',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _titleCtrl,
+            decoration: const InputDecoration(labelText: 'Title'),
+            autofocus: true,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _messageCtrl,
+            decoration: const InputDecoration(labelText: 'Message'),
+            maxLines: 3,
+          ),
+        ],
       ),
       actions: [
-        TextButton(
+        OutlinedButton(
           onPressed: _sending ? null : () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        ElevatedButton(
+        FilledButton(
           onPressed: _sending ? null : _send,
           child: _sending
               ? const SizedBox(

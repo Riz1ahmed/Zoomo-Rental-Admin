@@ -9,7 +9,6 @@ abstract interface class BikeRepository {
   Future<void> createBike({
     required String id,
     required String color,
-    required String mainBatteryId,
     required BikeStatus status,
     String notes = '',
   });
@@ -20,6 +19,7 @@ abstract interface class BikeRepository {
     required BikeStatus status,
     required String notes,
   });
+  Future<void> updateBikeStatus(Bike original, BikeStatus status);
   Future<void> deleteBike(String id, {Bike? expectedBike});
   Future<void> changeBike({
     required String clientId,

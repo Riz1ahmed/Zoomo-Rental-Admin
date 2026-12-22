@@ -1,7 +1,7 @@
 // Run locally after `firebase projects:list` refreshes the existing CLI login.
 // Defaults to a read-only audit. --apply copies records; originals are retained.
 const {db} = require('./operator_db');
-const {legacyMessageId} = require('../message_payload');
+const {legacyMessageId, copyLegacyMessage} = require('../message_payload');
 (async () => {
   const apply = process.argv.includes('--apply');
   const legacy = await db.collectionGroup('notifications').get();
@@ -17,10 +17,10 @@ const {legacyMessageId} = require('../message_payload');
     const [client] = await db.getAll(db.doc(`clients/${clientId}`), {fieldMask: ['username', 'fullName']});
     const data = doc.data();
     try {
-      await destination.create({...data, clientId, username: client.data()?.username || '', clientName: client.data()?.fullName || '',
+      await destination.create(copyLegacyMessage(data, {clientId, username: client.data()?.username || '', clientName: client.data()?.fullName || '',
         legacyNotificationId: doc.id, legacyPath: doc.ref.path,
         createdAt: data.createdAt || doc.createTime, pushRequested: false,
-        pushDelivery: {status: 'historical'}});
+        pushDelivery: {status: 'historical'}}));
       created++;
     } catch (error) { if (error.code === 6) existing++; else throw error; }
   }
