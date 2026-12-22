@@ -38,12 +38,12 @@ class _FakeFirestoreService implements FirestoreService {
 
   @override
   Future<int> notificationCount(List<String> clientIds) async =>
-      clientIds.length;
+      clientIds.isEmpty ? 2 : clientIds.length;
 
   @override
   NotificationHistoryPager notificationHistory(List<String> clientIds) =>
       NotificationHistoryPager(
-          clientIds,
+          clientIds.isEmpty ? ['alice', 'bob'] : clientIds,
           (id, after, limit) async =>
               _batch([_notification(id, 1, 1)], after, limit));
 
@@ -52,6 +52,28 @@ class _FakeFirestoreService implements FirestoreService {
 }
 
 void main() {
+  test('Global history pages use one bounded query and keep cursor on retry', () async {
+    final source = [for (var i = 0; i < 30; i++) _notification('alice', i, i)];
+    final cursors = <ClientNotification?>[];
+    var failNext = false;
+    final pager = NotificationHistoryPager.global((after, limit) async {
+      cursors.add(after);
+      if (failNext) { failNext = false; throw StateError('offline'); }
+      return _batch(source, after, limit);
+    });
+    final first = await pager.nextPage();
+    expect(first.items.length, 25);
+    expect(cursors.length, 1);
+    failNext = true;
+    await expectLater(pager.nextPage(), throwsStateError);
+    final last = await pager.nextPage();
+    expect(last.items.length, 5);
+    expect(last.hasMore, false);
+    expect(cursors[1], same(cursors[2]));
+    expect((await pager.nextPage()).items, isEmpty);
+    expect(cursors.length, 3);
+  });
+
   test('Merges every notification across pages in newest-first order',
       () async {
     final data = {
@@ -107,7 +129,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('bob notification 1'), findsOneWidget);
     expect(find.text('alice notification 1'), findsNothing);
-    expect(find.text('1 notification'), findsOneWidget);
+    expect(find.text('1 message'), findsOneWidget);
     expect(find.text('To: Bob (bob)'), findsOneWidget);
 
     await tester.tap(find.byType(DropdownButton<String>));
@@ -116,6 +138,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('alice notification 1'), findsOneWidget);
     expect(find.text('bob notification 1'), findsOneWidget);
-    expect(find.text('2 notifications'), findsOneWidget);
+    expect(find.text('2 messages'), findsOneWidget);
   });
 }

@@ -34,6 +34,8 @@ class _ClientListScreenState extends State<ClientListScreen> {
 
   Color _statusColor(ClientStatus status) {
     switch (status) {
+      case ClientStatus.inactive:
+        return AppColors.textSecondary;
       case ClientStatus.active:
         return AppColors.primary;
       case ClientStatus.blocked:
@@ -47,6 +49,8 @@ class _ClientListScreenState extends State<ClientListScreen> {
 
   String _statusLabel(ClientStatus status) {
     switch (status) {
+      case ClientStatus.inactive:
+        return 'Inactive';
       case ClientStatus.active:
         return 'Active';
       case ClientStatus.blocked:

@@ -29,7 +29,7 @@ class _Bikes extends BikeService {
   ];
   String? deletedId;
   @override
-  Future<void> deleteBike(String id) async {
+  Future<void> deleteBike(String id, {Bike? expectedBike}) async {
     deletedId = id;
   }
 
@@ -174,6 +174,26 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete Bike'));
     await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Delete'))
+            .onPressed,
+        isNull);
+    await tester.enterText(
+        find.descendant(
+            of: find.byType(AlertDialog), matching: find.byType(TextField)),
+        'wrong');
+    await tester.pump();
+    expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Delete'))
+            .onPressed,
+        isNull);
+    await tester.enterText(
+        find.descendant(
+            of: find.byType(AlertDialog), matching: find.byType(TextField)),
+        'FREE-1');
+    await tester.pump();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
     expect(service.deletedId, 'FREE-1');

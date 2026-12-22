@@ -29,7 +29,7 @@ class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Notification History')),
+      appBar: AppBar(title: const Text('Message History')),
       body: StreamBuilder<List<ClientModel>>(
         stream: _clients,
         builder: (context, snapshot) {
@@ -51,7 +51,7 @@ class _NotificationHistoryScreenState extends State<NotificationHistoryScreen> {
           final selected =
               names.containsKey(_selectedClientId) ? _selectedClientId! : '';
           final ids =
-              selected.isEmpty ? (names.keys.toList()..sort()) : [selected];
+              selected.isEmpty ? <String>[] : [selected];
 
           return Column(
             children: [
@@ -167,7 +167,7 @@ class _NotificationHistoryListState extends State<_NotificationHistoryList> {
     if (_loadFailed) {
       return Column(
         children: [
-          const Text('Unable to load notifications. Check your connection.'),
+          const Text('Unable to load messages. Check your connection.'),
           TextButton(onPressed: _loadMore, child: const Text('Retry')),
         ],
       );
@@ -183,7 +183,7 @@ class _NotificationHistoryListState extends State<_NotificationHistoryList> {
       return const Padding(
           padding: EdgeInsets.all(24),
           child: Center(
-              child: Text('No notifications yet',
+              child: Text('No messages yet',
                   style: TextStyle(color: AppColors.textSecondary))));
     }
     return const SizedBox(height: 12);
@@ -202,7 +202,7 @@ class _NotificationHistoryListState extends State<_NotificationHistoryList> {
               final total = snapshot.data;
               final text = total == null
                   ? '${_items.length} loaded'
-                  : '$total ${total == 1 ? 'notification' : 'notifications'}';
+                  : '$total ${total == 1 ? 'message' : 'messages'}';
               return Text(text,
                   style: const TextStyle(color: AppColors.textSecondary));
             },
@@ -221,7 +221,7 @@ class _NotificationHistoryListState extends State<_NotificationHistoryList> {
                 return NotificationTile(
                   notification: notification,
                   recipient: widget.names[notification.clientId] ??
-                      notification.clientId,
+                      notification.deletedRecipientLabel,
                 );
               },
             ),

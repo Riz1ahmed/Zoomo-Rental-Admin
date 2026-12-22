@@ -13,13 +13,15 @@ class Bike {
   final String mainBatteryId;
   final String status;
   final String notes;
+  final Timestamp? createdAt;
+  final Timestamp? updatedAt;
 
   const Bike(
       {required this.id,
       required this.color,
       required this.mainBatteryId,
       required this.status,
-      this.notes = ''});
+      this.notes = '', this.createdAt, this.updatedAt});
 
   factory Bike.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data()!;
@@ -28,6 +30,6 @@ class Bike {
         color: data['color'] ?? 'black',
         mainBatteryId: data['mainBatteryId'] ?? '',
         status: normalizeStatus(data['status'] as String?),
-        notes: data['notes'] ?? '');
+        notes: data['notes'] ?? '', createdAt: data['createdAt'] as Timestamp?, updatedAt: data['updatedAt'] as Timestamp?);
   }
 }

@@ -16,6 +16,13 @@ class _PaymentFirestore implements FirestoreService {
     status: ClientStatus.active,
     nextPaymentDate: DateTime(2027, 1, 31),
   );
+  ClientStatus? previousStatus;
+  @override
+  Future<void> setInactive(String id, {required bool inactive, required ClientStatus expectedStatus}) async {
+    expect(client.status, expectedStatus);
+    if (inactive) previousStatus = client.status;
+    client = client.copyWith(status: inactive ? ClientStatus.inactive : previousStatus!);
+  }
   int paymentCalls = 0;
   Map<String, dynamic>? lastUpdate;
 
@@ -58,6 +65,21 @@ Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('Client details can confirm inactivity then reactivate', (tester) async {
+    final service = _PaymentFirestore();
+    await tester.pumpWidget(MaterialApp(home: ClientDetailScreen(clientId: 'example', firestore: service)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Make Inactive')); await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Make Inactive')); await tester.pumpAndSettle();
+    expect(service.client.status, ClientStatus.inactive);
+    expect(find.text('Reactivate'), findsOneWidget);
+    await tester.tap(find.text('Reactivate')); await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Reactivate')); await tester.pumpAndSettle();
+    expect(service.client.status, ClientStatus.active);
+    expect(service.client.rentalAmount, '150');
+    expect(find.text('Make Inactive'), findsOneWidget);
+  });
+
   testWidgets(
       'Payment dialog cancels or confirms and advances the displayed date',
       (tester) async {

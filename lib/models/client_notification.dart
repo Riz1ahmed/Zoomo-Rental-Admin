@@ -34,6 +34,13 @@ class ClientNotification {
     );
   }
 
+  String get deletedRecipientLabel {
+    final data = snapshot?.data();
+    final username = data?['username'] as String? ?? clientId;
+    final name = data?['clientName'] as String? ?? '';
+    return '${name.isEmpty ? username : '$name ($username)'} (deleted client)';
+  }
+
   static int newestFirst(ClientNotification a, ClientNotification b) {
     final aTime = a.createdAt;
     final bTime = b.createdAt;

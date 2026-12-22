@@ -41,7 +41,30 @@ class NotificationHistoryPager {
     cursor.exhausted = batch.length < _batchSize;
   }
 
+  Future<List<ClientNotification>> Function(ClientNotification?, int)?
+      _globalLoader;
+  ClientNotification? _lastGlobal;
+  bool _globalExhausted = false;
+
+  NotificationHistoryPager.global(
+      Future<List<ClientNotification>> Function(ClientNotification?, int)
+          loader,
+      {int pageSize = 25})
+      : _loadBatch = ((_, __, ___) async => []),
+        _pageSize = pageSize,
+        _batchSize = pageSize,
+        _cursors = [] {
+    _globalLoader = loader;
+  }
+
   Future<NotificationPage> nextPage() async {
+    if (_globalLoader != null) {
+      if (_globalExhausted) return const NotificationPage([], false);
+      final items = await _globalLoader!(_lastGlobal, _pageSize);
+      if (items.isNotEmpty) _lastGlobal = items.last;
+      _globalExhausted = items.length < _pageSize;
+      return NotificationPage(items, !_globalExhausted);
+    }
     // Work on a copy so a failed network request can be retried without
     // losing any records that were already merged into an unfinished page.
     final cursors = _cursors.map((cursor) => cursor.copy()).toList();

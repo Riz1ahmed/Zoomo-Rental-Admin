@@ -41,12 +41,12 @@ class _SendNotificationDialogState extends State<SendNotificationDialog> {
       if (!mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Notification sent')),
+        const SnackBar(content: Text('Message sent')),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to send notification: $e')),
+        SnackBar(content: Text('Failed to send message: $e')),
       );
     } finally {
       if (mounted) {
@@ -58,7 +58,7 @@ class _SendNotificationDialogState extends State<SendNotificationDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Send Notification'),
+      title: const Text('Send Message'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

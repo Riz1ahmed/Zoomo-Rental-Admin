@@ -19,6 +19,20 @@
     }
   },
   "firestore": {
-    "rules": "firestore.rules"
-  }
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "messages",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "*.log",
+        "scripts",
+        "test"
+      ]
+    }
+  ]
 }

@@ -1,3 +1,4 @@
+import '../widgets/typed_delete_dialog.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/bike.dart';
@@ -56,68 +57,14 @@ class BikeColorLabel extends StatelessWidget {
 }
 
 Future<bool> confirmBikeDeletion(
-    BuildContext context, BikeService service, String id) async {
-  return await showDialog<bool>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => _DeleteBikeDialog(service: service, id: id)) ??
-      false;
-}
-
-class _DeleteBikeDialog extends StatefulWidget {
-  final BikeService service;
-  final String id;
-  const _DeleteBikeDialog({required this.service, required this.id});
-  @override
-  State<_DeleteBikeDialog> createState() => _DeleteBikeDialogState();
-}
-
-class _DeleteBikeDialogState extends State<_DeleteBikeDialog> {
-  bool _deleting = false;
-  String? _error;
-  @override
-  Widget build(BuildContext context) => PopScope(
-      canPop: !_deleting,
-      child: AlertDialog(
-        title: Text('Delete bike ${widget.id}?'),
-        content: SingleChildScrollView(
-            child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-              const Text(
-                  'This bike will be permanently deleted and removed from any linked client. Payment and notification history will be kept.'),
-              if (_error != null)
-                Text(_error!, style: const TextStyle(color: Colors.red)),
-            ])),
-        actions: [
-          TextButton(
-              onPressed: _deleting ? null : () => Navigator.pop(context, false),
-              child: const Text('Cancel')),
-          TextButton(
-              onPressed: _deleting
-                  ? null
-                  : () async {
-                      setState(() {
-                        _deleting = true;
-                        _error = null;
-                      });
-                      try {
-                        await widget.service.deleteBike(widget.id);
-                        if (context.mounted) Navigator.pop(context, true);
-                      } catch (e) {
-                        if (mounted) {
-                          setState(() {
-                            _deleting = false;
-                            _error = '$e';
-                          });
-                        }
-                      }
-                    },
-              child: Text(_deleting ? 'Deleting…' : 'Delete',
-                  style: const TextStyle(color: Colors.red))),
-        ],
-      ));
+    BuildContext context, BikeService service, Bike bike) async {
+  final id = bike.id;
+  return showTypedDeleteDialog(context,
+      title: 'Delete bike $id?',
+      identifier: id,
+      explanation:
+          'This bike will be permanently deleted and removed from all linked clients. Payment and message history will be kept.',
+      onDelete: () => service.deleteBike(id, expectedBike: bike));
 }
 
 class BikesScreen extends StatefulWidget {
@@ -248,7 +195,7 @@ class _BikesScreenState extends State<BikesScreen> {
                                             await confirmBikeDeletion(
                                                 context,
                                                 widget.firestore.bikes,
-                                                bike.id);
+                                                bike);
                                           },
                                         ),
                                     ]),
@@ -332,7 +279,7 @@ class _BikeDetailScreenState extends State<BikeDetailScreen> {
                   style: TextButton.styleFrom(foregroundColor: Colors.red),
                   onPressed: () async {
                     final deleted = await confirmBikeDeletion(
-                        context, widget.firestore.bikes, bike.id);
+                        context, widget.firestore.bikes, bike);
                     if (deleted && context.mounted) Navigator.pop(context);
                   },
                 ),
@@ -622,8 +569,7 @@ class _BikeChangeDialogState extends State<_BikeChangeDialog> {
                         : (value) => setState(() => _returnedStatus = value!)),
               ],
               const SizedBox(height: 12),
-              const Text(
-                  'A notification will be added to the client’s history.'),
+              const Text('A message will be added to the client’s history.'),
               if (_error != null)
                 Text(_error!, style: const TextStyle(color: Colors.red)),
             ])),

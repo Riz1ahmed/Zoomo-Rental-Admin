@@ -58,13 +58,14 @@ void main() {
     expect(db.documents['bikes/B']!['status'], 'rented');
     expect(db.documents['clients/alice']!['bikeNumber'], 'B');
     final history = db.documents.entries
-        .where((e) => e.key.contains('/notifications/'))
+        .where((e) => e.key.startsWith('messages/'))
         .map((e) => e.value)
         .toList();
     expect(history.length, 2);
     expect(history.last['oldBikeNumber'], 'A');
     expect(history.last['newBikeNumber'], 'B');
-    expect(history.last['read'], false);
+    expect(history.last['pushRequested'], true);
+    expect(history.last['clientId'], 'alice');
     expect(db.documents['bikes/B']!.containsKey('clientId'), false);
   });
 
@@ -149,8 +150,7 @@ void main() {
     db.loseAcknowledgement = true;
     await assign('alice', '', 'A');
     expect(db.documents['clients/alice']!['bikeNumber'], 'A');
-    expect(db.documents.keys.where((p) => p.contains('/notifications/')).length,
-        1);
+    expect(db.documents.keys.where((p) => p.startsWith('messages/')).length, 1);
   });
 
   test('Deleting an assigned client moves bike to busy for inspection',
@@ -201,10 +201,7 @@ void main() {
     expect(db.documents['clients/legacy']!['bikeNumber'], '');
     expect(db.documents['clients/other']!['bikeNumber'], 'OTHER');
     expect(db.documents.containsKey('payments/old'), true);
-    expect(
-        db.documents.keys
-            .where((key) => key.contains('/notifications/'))
-            .length,
+    expect(db.documents.keys.where((key) => key.startsWith('messages/')).length,
         1);
     await service
         .deleteBike('A'); // Retrying an already completed deletion is safe.
@@ -226,4 +223,38 @@ void main() {
     expect(db.documents.containsKey('bikes/A'), true);
     expect(db.documents['clients/alice']!['bikeNumber'], 'A');
   });
+  test('Client deletion reserves identity, retains history and is retryable',
+      () async {
+    client('old-random-id', 'MISSING');
+    db.documents['clients/old-random-id']!['username'] = 'alice';
+    db.documents['payments/paid'] = {'clientId': 'old-random-id'};
+    final service = FirestoreService(firestore: db);
+    await service.deleteClient('old-random-id',
+        expectedUsername: 'alice', expectedBikeNumber: 'MISSING');
+    await service.deleteClient('old-random-id', expectedUsername: 'alice');
+    expect(db.documents['deletedClients/old-random-id']!['cleanupStatus'],
+        'pending');
+    expect(
+        db.documents['deletedUsernames/alice']!['clientId'], 'old-random-id');
+    expect(db.documents.containsKey('payments/paid'), true);
+  });
+
+  test('Stale deletion confirmation cannot delete a reassigned client',
+      () async {
+    client('alice', 'NEW');
+    await expectLater(
+        FirestoreService(firestore: db).deleteClient('alice',
+            expectedUsername: 'alice', expectedBikeNumber: 'OLD'),
+        throwsStateError);
+    expect(db.documents.containsKey('clients/alice'), true);
+    expect(db.documents.containsKey('deletedClients/alice'), false);
+  });
+  test('Bike edited while confirmation is open cannot be deleted', () async {
+    await create('A');
+    final reviewed = Bike.fromDoc(MemorySnapshot('A', db.documents['bikes/A']));
+    db.documents['bikes/A']!['mainBatteryId'] = 'REPLACEMENT';
+    await expectLater(service.deleteBike('A', expectedBike: reviewed), throwsA(isA<BikeException>()));
+    expect(db.documents.containsKey('bikes/A'), true);
+  });
+
 }

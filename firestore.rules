@@ -22,6 +22,17 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
+    // Deletion reservations prevent accidental account ID reuse in the apps.
+    match /deletedClients/{clientId} { allow read, write: if true; }
+    match /deletedUsernames/{username} { allow read, write: if true; }
+
+    match /messages/{messageId} {
+      allow read, write: if true;
+    }
+    match /pushDevices/{deviceId} {
+      allow read, write: if true;
+    }
+
     match /payments/{paymentId} {
       // Payment records are global and append-only. A record must accompany
       // the matching client's due-date advance in the same transaction.

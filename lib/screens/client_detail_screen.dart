@@ -1,3 +1,4 @@
+import '../widgets/typed_delete_dialog.dart';
 import 'bike_screens.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -54,7 +55,9 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
   }
 
   Future<void> _load() async {
-    final client = await _firestore.getClient(widget.clientId).timeout(const Duration(seconds: 15));
+    final client = await _firestore
+        .getClient(widget.clientId)
+        .timeout(const Duration(seconds: 15));
     if (!mounted) return;
     if (client == null) throw StateError('Client account no longer exists.');
     setState(() {
@@ -88,7 +91,8 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
   Future<void> _saveInfo() async {
     if (_busy) return;
     final client = _client!;
-    final dateChanged = _nextPaymentDate != null && _nextPaymentDate != client.nextPaymentDate;
+    final dateChanged =
+        _nextPaymentDate != null && _nextPaymentDate != client.nextPaymentDate;
     final updated = client.copyWith(
       fullName: _fullNameCtrl.text.trim(),
       phone: _phoneCtrl.text.trim(),
@@ -102,33 +106,41 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
       paymentDayOfMonth: dateChanged ? _nextPaymentDate!.day : null,
     );
     final fields = <String, dynamic>{
-        if (updated.fullName != client.fullName) 'fullName': updated.fullName,
-        if (updated.phone != client.phone) 'phone': updated.phone,
-        if (updated.battery1 != client.battery1) 'battery1': updated.battery1,
-        if (updated.battery2 != client.battery2) 'battery2': updated.battery2,
-        if (updated.rentalAmount != client.rentalAmount) 'rentalAmount': updated.rentalAmount,
-        if (updated.referrerName != client.referrerName) 'referrerName': updated.referrerName,
-        if (updated.referrerPhone != client.referrerPhone) 'referrerPhone': updated.referrerPhone,
-        if (updated.address != client.address) 'address': updated.address,
-        // Saving other data must never restore a previously advanced date.
-        if (dateChanged) ...{
-          'nextPaymentDate': updated.nextPaymentDate,
-          'paymentDayOfMonth': updated.paymentDayOfMonth,
-        },
+      if (updated.fullName != client.fullName) 'fullName': updated.fullName,
+      if (updated.phone != client.phone) 'phone': updated.phone,
+      if (updated.battery1 != client.battery1) 'battery1': updated.battery1,
+      if (updated.battery2 != client.battery2) 'battery2': updated.battery2,
+      if (updated.rentalAmount != client.rentalAmount)
+        'rentalAmount': updated.rentalAmount,
+      if (updated.referrerName != client.referrerName)
+        'referrerName': updated.referrerName,
+      if (updated.referrerPhone != client.referrerPhone)
+        'referrerPhone': updated.referrerPhone,
+      if (updated.address != client.address) 'address': updated.address,
+      // Saving other data must never restore a previously advanced date.
+      if (dateChanged) ...{
+        'nextPaymentDate': updated.nextPaymentDate,
+        'paymentDayOfMonth': updated.paymentDayOfMonth,
+      },
     };
     if (fields.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No changes to save.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('No changes to save.')));
       return;
     }
     setState(() => _saving = true);
     try {
-      await _firestore.updateClient(widget.clientId, fields).timeout(const Duration(seconds: 20));
+      await _firestore
+          .updateClient(widget.clientId, fields)
+          .timeout(const Duration(seconds: 20));
       if (!mounted) return;
       setState(() => _client = updated);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Changes saved')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Changes saved')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to save changes: $e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Unable to save changes: $e')));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -137,29 +149,35 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
   Future<void> _confirmClient() async {
     try {
       final confirmed = await _firestore.confirmClient(
-        widget.clientId, _client!.infoUpdatedAt,
+        widget.clientId,
+        _client!.infoUpdatedAt,
       );
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
         confirmed
             ? 'Client confirmed — dashboard is now unlocked'
             : 'Client information changed. Please review the latest information and confirm again.',
       )));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to confirm client: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to confirm client: $e')));
     }
   }
 
   Future<void> _toggleBlock() async {
-    final newStatus = _client!.status == ClientStatus.blocked ? ClientStatus.active : ClientStatus.blocked;
+    final newStatus = _client!.status == ClientStatus.blocked
+        ? ClientStatus.active
+        : ClientStatus.blocked;
     try {
       await _firestore.setStatus(widget.clientId, newStatus);
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to update status: $e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Unable to update status: $e')));
     }
   }
 
@@ -181,26 +199,37 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     if (_busy) return;
     setState(() => _updatingVisibility = true);
     try {
-      await _firestore.updateClient(widget.clientId, {'showRentalAmount': visible})
-          .timeout(const Duration(seconds: 20));
+      await _firestore.updateClient(widget.clientId,
+          {'showRentalAmount': visible}).timeout(const Duration(seconds: 20));
       if (!mounted) return;
       setState(() => _client = _client!.copyWith(showRentalAmount: visible));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to update visibility: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to update visibility: $e')));
     } finally {
       if (mounted) setState(() => _updatingVisibility = false);
     }
   }
 
   Future<void> _openBikeDetails() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) =>
-      BikeDetailScreen(bikeId: _client!.bikeNumber, firestore: _firestore)));
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => BikeDetailScreen(
+            bikeId: _client!.bikeNumber, firestore: _firestore)));
     try {
-      final latest = await _firestore.getClient(widget.clientId).timeout(const Duration(seconds: 15));
-      if (mounted && latest != null) setState(() => _client = _client!.copyWith(bikeNumber: latest.bikeNumber));
+      final latest = await _firestore
+          .getClient(widget.clientId)
+          .timeout(const Duration(seconds: 15));
+      if (mounted && latest != null) {
+        setState(
+            () => _client = _client!.copyWith(bikeNumber: latest.bikeNumber));
+      }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to refresh bike. Please reopen the client.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content:
+                Text('Unable to refresh bike. Please reopen the client.')));
+      }
     }
   }
 
@@ -208,16 +237,73 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     if (_busy) return;
     setState(() => _saving = true);
     try {
-      final changed = await showBikeChange(context, _firestore, _client!, returnOnly: returnOnly);
+      final changed = await showBikeChange(context, _firestore, _client!,
+          returnOnly: returnOnly);
       if (!changed) return;
-      final client = await _firestore.getClient(widget.clientId).timeout(const Duration(seconds: 15));
+      final client = await _firestore
+          .getClient(widget.clientId)
+          .timeout(const Duration(seconds: 15));
       if (!mounted || client == null) return;
-      setState(() => _client = _client!.copyWith(bikeNumber: client.bikeNumber));
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bike assignment updated')));
+      setState(
+          () => _client = _client!.copyWith(bikeNumber: client.bikeNumber));
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Bike assignment updated')));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Please reopen the client to review the bike: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Please reopen the client to review the bike: $e')));
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _toggleInactive() async {
+    if (_busy) return;
+    final client = _client!;
+    final restoring = client.status == ClientStatus.inactive;
+    if (!restoring && client.bikeNumber.trim().isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Return the assigned bike before making this client inactive.')));
+      return;
+    }
+    final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: Text(restoring ? 'Reactivate client?' : 'Make client inactive?'),
+      content: Text(restoring
+        ? 'Restore the previous account status. Please review the payment date before starting a new rental. All information and history will remain.'
+        : 'Hide this client from regular lists and payment-due counts. All information and history will remain, and you can reactivate later.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(restoring ? 'Reactivate' : 'Make Inactive'))],
+    ));
+    if (confirmed != true || !mounted || _busy) return;
+    setState(() => _saving = true);
+    try {
+      await _firestore.setInactive(client.id, inactive: !restoring, expectedStatus: client.status);
+      await _load();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(restoring ? 'Client reactivated. Review the payment date before renting again.' : 'Client is now inactive.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error is StateError ? error.message : 'Unable to update status. Reopen the client and try again.')));
+    } finally { if (mounted) setState(() => _saving = false); }
+  }
+
+  Future<void> _deleteClient() async {
+    if (_busy) return;
+    final client = _client!;
+    setState(() => _saving = true);
+    final deleted = await showTypedDeleteDialog(context,
+        title: 'Delete client?',
+        identifier: client.username,
+        explanation:
+            'The account will be permanently removed. Uploaded documents and push registrations will be cleaned up on the server. An assigned bike will become Unavailable for inspection. Payment and message history will remain. This username cannot be reused.',
+        onDelete: () => _firestore.deleteClient(client.id,
+            expectedUsername: client.username,
+            expectedBikeNumber: client.bikeNumber));
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (deleted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'Client deleted. Server cleanup will finish automatically.')));
+      Navigator.pop(context);
     }
   }
 
@@ -233,19 +319,24 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     if (_client == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Client Details')),
-        body: Center(child: TextButton(onPressed: _loadInitial, child: const Text('Unable to load client. Retry'))),
+        body: Center(
+            child: TextButton(
+                onPressed: _loadInitial,
+                child: const Text('Unable to load client. Retry'))),
       );
     }
     final client = _client!;
     return Scaffold(
       appBar: AppBar(
-        title: Text(client.fullName.isEmpty ? client.username : client.fullName),
+        title:
+            Text(client.fullName.isEmpty ? client.username : client.fullName),
         actions: [
           TextButton.icon(
             icon: const Icon(Icons.history),
-            label: const Text('History'),
+            label: const Text('Messages'),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => NotificationHistoryScreen(initialClientId: client.id),
+              builder: (_) =>
+                  NotificationHistoryScreen(initialClientId: client.id),
             )),
           ),
         ],
@@ -259,9 +350,13 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
             onToggleBlock: _busy ? null : _toggleBlock,
             onSendNotification: _showSendNotificationDialog,
           ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(onPressed: _busy ? null : _toggleInactive,
+            icon: Icon(client.status == ClientStatus.inactive ? Icons.person_add_alt : Icons.person_off_outlined),
+            label: Text(client.status == ClientStatus.inactive ? 'Reactivate' : 'Make Inactive')),
           const SizedBox(height: 20),
-
-          Text('Client Information', style: Theme.of(context).textTheme.titleMedium),
+          Text('Client Information',
+              style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -282,40 +377,70 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          TextField(controller: _phoneCtrl, decoration: const InputDecoration(labelText: 'Phone Number')),
+          TextField(
+              controller: _phoneCtrl,
+              decoration: const InputDecoration(labelText: 'Phone Number')),
           const SizedBox(height: 12),
-          Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Bike Number'),
-              if (client.bikeNumber.isEmpty) const Text('No bike assigned')
-              else TextButton.icon(
-                icon: const Icon(Icons.pedal_bike), label: Text(client.bikeNumber),
-                onPressed: _openBikeDetails,
-              ),
-              Wrap(spacing: 8, children: [
-                OutlinedButton(onPressed: _busy ? null : () => _changeBike(),
-                  child: Text(client.bikeNumber.isEmpty ? 'Assign Bike' : 'Change Bike')),
-                if (client.bikeNumber.isNotEmpty) TextButton(onPressed: _busy ? null : () => _changeBike(returnOnly: true),
-                  child: const Text('Return Bike')),
-              ]),
-            ],
-          ))),
+          Card(
+              child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Bike Number'),
+                      if (client.bikeNumber.isEmpty)
+                        const Text('No bike assigned')
+                      else
+                        TextButton.icon(
+                          icon: const Icon(Icons.pedal_bike),
+                          label: Text(client.bikeNumber),
+                          onPressed: _openBikeDetails,
+                        ),
+                      Wrap(spacing: 8, children: [
+                        OutlinedButton(
+                            onPressed: _busy || client.status == ClientStatus.inactive ? null : () => _changeBike(),
+                            child: Text(client.bikeNumber.isEmpty
+                                ? 'Assign Bike'
+                                : 'Change Bike')),
+                        if (client.bikeNumber.isNotEmpty)
+                          TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _changeBike(returnOnly: true),
+                              child: const Text('Return Bike')),
+                      ]),
+                    ],
+                  ))),
           const SizedBox(height: 12),
           Row(children: [
-            Expanded(child: TextField(controller: _battery1Ctrl, decoration: const InputDecoration(labelText: 'Battery No. 1'))),
+            Expanded(
+                child: TextField(
+                    controller: _battery1Ctrl,
+                    decoration:
+                        const InputDecoration(labelText: 'Battery No. 1'))),
             const SizedBox(width: 12),
-            Expanded(child: TextField(controller: _battery2Ctrl, decoration: const InputDecoration(labelText: 'Battery No. 2'))),
+            Expanded(
+                child: TextField(
+                    controller: _battery2Ctrl,
+                    decoration:
+                        const InputDecoration(labelText: 'Battery No. 2'))),
           ]),
           const SizedBox(height: 12),
-          TextField(controller: _addressCtrl, decoration: const InputDecoration(labelText: 'Current Address'), maxLines: 2),
+          TextField(
+              controller: _addressCtrl,
+              decoration: const InputDecoration(labelText: 'Current Address'),
+              maxLines: 2),
           const SizedBox(height: 12),
-          TextField(controller: _referrerNameCtrl, decoration: const InputDecoration(labelText: 'Referer Full Name')),
+          TextField(
+              controller: _referrerNameCtrl,
+              decoration:
+                  const InputDecoration(labelText: 'Referer Full Name')),
           const SizedBox(height: 12),
-          TextField(controller: _referrerPhoneCtrl, decoration: const InputDecoration(labelText: 'Referer Phone Number')),
+          TextField(
+              controller: _referrerPhoneCtrl,
+              decoration:
+                  const InputDecoration(labelText: 'Referer Phone Number')),
           const SizedBox(height: 16),
-
-
           Text('Payment', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
           Row(
@@ -332,9 +457,12 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                 child: InkWell(
                   onTap: _busy ? null : _pickDate,
                   child: InputDecorator(
-                    decoration: const InputDecoration(labelText: 'Next Payment Date'),
+                    decoration:
+                        const InputDecoration(labelText: 'Next Payment Date'),
                     child: Text(
-                      _nextPaymentDate != null ? DateFormat('dd MMM yyyy').format(_nextPaymentDate!) : 'Select date',
+                      _nextPaymentDate != null
+                          ? DateFormat('dd MMM yyyy').format(_nextPaymentDate!)
+                          : 'Select date',
                     ),
                   ),
                 ),
@@ -352,9 +480,12 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: _busy ? null : _confirmPayment,
+                  onPressed: _busy || client.status == ClientStatus.inactive ? null : _confirmPayment,
                   child: _confirmingPayment
-                      ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2))
                       : const Text('Is Paid?'),
                 ),
               ),
@@ -363,29 +494,41 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                 child: ElevatedButton(
                   onPressed: _busy ? null : _saveInfo,
                   child: _saving
-                      ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.black))
                       : const Text('Save Info'),
                 ),
               ),
             ],
           ),
-
           TextButton.icon(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => PaymentHistoryScreen(initialClientId: client.id, firestore: _firestore),
+              builder: (_) => PaymentHistoryScreen(
+                  initialClientId: client.id, firestore: _firestore),
             )),
             icon: const Icon(Icons.receipt_long_outlined),
             label: const Text('Payment History'),
           ),
-
           const SizedBox(height: 24),
           Text('Documents', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           _DocumentRow(label: 'Passport Copy', url: client.passportUrl),
           const SizedBox(height: 8),
-          _DocumentRow(label: 'Récépissé / Séjour Copy', url: client.recepisseUrl),
+          _DocumentRow(
+              label: 'Récépissé / Séjour Copy', url: client.recepisseUrl),
           const SizedBox(height: 8),
-          _DocumentRow(label: 'Domicile / Proof of Address', url: client.domicileUrl),
+          _DocumentRow(
+              label: 'Domicile / Proof of Address', url: client.domicileUrl),
+          const SizedBox(height: 32),
+          OutlinedButton.icon(
+              onPressed: _busy ? null : _deleteClient,
+              style: OutlinedButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error),
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Delete Client')),
         ],
       ),
     );
@@ -396,24 +539,28 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     final dueDate = _client!.nextPaymentDate;
     if (dueDate == null || _nextPaymentDate != dueDate) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Set and save the next payment date before confirming payment.'),
+        content: Text(
+            'Set and save the next payment date before confirming payment.'),
       ));
       return;
     }
 
-    final confirmed = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
-      title: const Text('Confirm Payment'),
-      content: const Text(
-          "Confirm this month's payment for this client? Once confirmed, the user will receive a payment confirmation notification, and the next payment date will be updated."
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
-        ElevatedButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('Confirm'),
-        ),
-      ],
-    ));
+    final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+              title: const Text('Confirm Payment'),
+              content: const Text(
+                  "Confirm this month's payment for this client? Once confirmed, the user will receive a payment confirmation message, and the next payment date will be updated."),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    child: const Text('Cancel')),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: const Text('Confirm'),
+                ),
+              ],
+            ));
     if (confirmed != true || !mounted || _busy) return;
 
     setState(() => _confirmingPayment = true);
@@ -427,7 +574,8 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
           paymentDayOfMonth: result.paymentDayOfMonth,
         );
       });
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Payment confirmed')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Payment confirmed')));
     } on PaymentDateChangedException catch (e) {
       try {
         await _load();
@@ -438,7 +586,8 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to confirm payment: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to confirm payment: $e')));
     } finally {
       if (mounted) setState(() => _confirmingPayment = false);
     }
@@ -468,29 +617,39 @@ class _StatusBanner extends StatelessWidget {
             Expanded(
               child: Text(
                 _label(client.status),
-                style: TextStyle(color: _color(client.status), fontWeight: FontWeight.w600),
+                style: TextStyle(
+                    color: _color(client.status), fontWeight: FontWeight.w600),
               ),
             ),
             if (client.status == ClientStatus.pendingConfirmation) ...[
               const SizedBox(width: 4),
-              ElevatedButton(onPressed: onConfirm, child: const Text('Confirm')),
+              ElevatedButton(
+                  onPressed: onConfirm, child: const Text('Confirm')),
             ],
-            if (client.status == ClientStatus.active || client.status == ClientStatus.blocked) ...[
+            if (client.status == ClientStatus.active ||
+                client.status == ClientStatus.blocked) ...[
               const SizedBox(width: 4),
               OutlinedButton(
                 onPressed: onToggleBlock,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: client.status == ClientStatus.blocked ? AppColors.primary : AppColors.danger,
-                  side: BorderSide(color: client.status == ClientStatus.blocked ? AppColors.primary : AppColors.danger),
+                  foregroundColor: client.status == ClientStatus.blocked
+                      ? AppColors.primary
+                      : AppColors.danger,
+                  side: BorderSide(
+                      color: client.status == ClientStatus.blocked
+                          ? AppColors.primary
+                          : AppColors.danger),
                 ),
-                child: Text(client.status == ClientStatus.blocked ? 'Unblock' : 'Block'),
+                child: Text(client.status == ClientStatus.blocked
+                    ? 'Unblock'
+                    : 'Block'),
               ),
             ],
             const SizedBox(width: 12),
             IconButton(
-              icon: const Icon(Icons.notifications_active_outlined),
+              icon: const Icon(Icons.mail_outline),
               color: AppColors.primary,
-              tooltip: 'Send Notification',
+              tooltip: 'Send Message',
               onPressed: onSendNotification,
             ),
           ],
@@ -501,6 +660,8 @@ class _StatusBanner extends StatelessWidget {
 
   String _label(ClientStatus s) {
     switch (s) {
+      case ClientStatus.inactive:
+        return 'Inactive';
       case ClientStatus.pendingInfo:
         return 'Waiting for client to fill info';
       case ClientStatus.pendingConfirmation:
@@ -514,6 +675,8 @@ class _StatusBanner extends StatelessWidget {
 
   Color _color(ClientStatus s) {
     switch (s) {
+      case ClientStatus.inactive:
+        return AppColors.textSecondary;
       case ClientStatus.pendingInfo:
         return AppColors.textSecondary;
       case ClientStatus.pendingConfirmation:
@@ -536,12 +699,15 @@ class _DocumentRow extends StatelessWidget {
     final hasFile = url.isNotEmpty;
     return Card(
       child: ListTile(
-        leading: Icon(hasFile ? Icons.description : Icons.description_outlined, color: hasFile ? AppColors.primary : AppColors.textSecondary),
+        leading: Icon(hasFile ? Icons.description : Icons.description_outlined,
+            color: hasFile ? AppColors.primary : AppColors.textSecondary),
         title: Text(label),
-        subtitle: Text(hasFile ? 'Uploaded by client' : 'Not uploaded yet', style: const TextStyle(fontSize: 12)),
+        subtitle: Text(hasFile ? 'Uploaded by client' : 'Not uploaded yet',
+            style: const TextStyle(fontSize: 12)),
         trailing: hasFile
             ? TextButton(
-                onPressed: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+                onPressed: () => launchUrl(Uri.parse(url),
+                    mode: LaunchMode.externalApplication),
                 child: const Text('Open'),
               )
             : null,

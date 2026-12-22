@@ -5,19 +5,23 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// pendingConfirmation-> client submitted, waiting for admin to confirm
 /// active             -> confirmed, cycle handed over, in good standing
 /// blocked            -> payment issue, cycle access blocked
-enum ClientStatus { pendingInfo, pendingConfirmation, active, blocked }
+enum ClientStatus { pendingInfo, pendingConfirmation, active, blocked, inactive }
 
 enum ClientFilter {
   all('All Clients'),
   active('Active'),
   dueSoon('Payment Due Soon'),
-  blocked('Blocked');
+  blocked('Blocked'),
+  inactive('Inactive');
 
   const ClientFilter(this.label);
   final String label;
 
   bool matches(ClientModel client, DateTime now) {
+    if (client.status == ClientStatus.inactive) return this == ClientFilter.inactive;
     switch (this) {
+      case ClientFilter.inactive:
+        return false;
       case ClientFilter.all:
         return true;
       case ClientFilter.active:
@@ -47,6 +51,8 @@ ClientStatus statusFromString(String? value) {
       return ClientStatus.pendingConfirmation;
     case 'active':
       return ClientStatus.active;
+    case 'inactive':
+      return ClientStatus.inactive;
     case 'blocked':
       return ClientStatus.blocked;
     default:

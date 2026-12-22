@@ -162,18 +162,19 @@ void main() {
     expect((payment['nextPaymentDate'] as Timestamp).toDate(),
         DateTime(2027, 2, 28));
     final notification = database.documents.entries
-        .singleWhere((entry) => entry.key.contains('/notifications/'))
+        .singleWhere((entry) => entry.key.startsWith('messages/'))
         .value;
     expect(notification['title'], 'Payment Confirmed');
     expect(notification['message'], contains('January 2027'));
-    expect(notification['read'], isFalse);
+    expect(notification['pushRequested'], isTrue);
+    expect(notification['clientId'], 'example');
 
     await expectLater(service.confirmPayment('example', due),
         throwsA(isA<PaymentDateChangedException>()));
     expect(database.transactionWrites, 3);
     expect(
         database.documents.keys
-            .where((path) => path.contains('/notifications/'))
+            .where((path) => path.startsWith('messages/'))
             .length,
         1);
 

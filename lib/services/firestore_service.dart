@@ -37,7 +37,8 @@ class PaymentHistoryPage {
   final DocumentSnapshot<Map<String, dynamic>>? cursor;
   final bool hasMore;
 
-  const PaymentHistoryPage({required this.records, this.cursor, this.hasMore = false});
+  const PaymentHistoryPage(
+      {required this.records, this.cursor, this.hasMore = false});
 }
 
 /// All Firestore reads/writes go through here, so screens never touch
@@ -49,9 +50,14 @@ class FirestoreService {
   FirestoreService({FirebaseFirestore? firestore})
       : _db = firestore ?? FirebaseFirestore.instance;
 
-  CollectionReference<Map<String, dynamic>> get _clients => _db.collection('clients');
-  CollectionReference<Map<String, dynamic>> get _admins => _db.collection('admins');
-  CollectionReference<Map<String, dynamic>> get _payments => _db.collection('payments');
+  CollectionReference<Map<String, dynamic>> get _clients =>
+      _db.collection('clients');
+  CollectionReference<Map<String, dynamic>> get _admins =>
+      _db.collection('admins');
+  CollectionReference<Map<String, dynamic>> get _messages =>
+      _db.collection('messages');
+  CollectionReference<Map<String, dynamic>> get _payments =>
+      _db.collection('payments');
 
   BikeService get bikes => BikeService(_db);
 
@@ -86,7 +92,18 @@ class FirestoreService {
         .where('username', isEqualTo: username)
         .limit(1)
         .get(const GetOptions(source: Source.server));
-    return query.docs.isNotEmpty;
+    if (query.docs.isNotEmpty) return true;
+    if (validateUsername(username) != null) return false;
+    return (await _db
+                .collection('deletedUsernames')
+                .doc(username)
+                .get(const GetOptions(source: Source.server)))
+            .exists ||
+        (await _db
+                .collection('deletedClients')
+                .doc(username)
+                .get(const GetOptions(source: Source.server)))
+            .exists;
   }
 
   static String? validateUsername(String? value) {
@@ -131,7 +148,11 @@ class FirestoreService {
     // an existing account at the same document path.
     await _db.runTransaction((transaction) async {
       final existing = await transaction.get(clientRef);
-      if (existing.exists) {
+      final retiredId = await transaction
+          .get(_db.collection('deletedClients').doc(normalizedUsername));
+      final retiredName = await transaction
+          .get(_db.collection('deletedUsernames').doc(normalizedUsername));
+      if (existing.exists || retiredId.exists || retiredName.exists) {
         throw DuplicateClientUsernameException();
       }
 
@@ -160,7 +181,42 @@ class FirestoreService {
   }
 
   Future<void> setStatus(String id, ClientStatus status) async {
-    await _clients.doc(id).update({'status': statusToString(status)});
+    if (![ClientStatus.active, ClientStatus.blocked].contains(status)) {
+      throw StateError('Use the account lifecycle actions to change this status.');
+    }
+    await _db.runTransaction((tx) async {
+      final ref = _clients.doc(id);
+      final doc = await tx.get(ref);
+      if (!doc.exists || !['active', 'blocked'].contains(doc.data()!['status'])) {
+        throw StateError('Account status changed. Reopen the client.');
+      }
+      tx.update(ref, {'status': status.name});
+    });
+  }
+
+  Future<void> setInactive(String id, {required bool inactive, required ClientStatus expectedStatus}) async {
+    await _db.runTransaction((tx) async {
+      final ref = _clients.doc(id);
+      final doc = await tx.get(ref);
+      if (!doc.exists) throw StateError('Client no longer exists.');
+      final data = doc.data()!;
+      final current = statusFromString(data['status']);
+      // A repeated request after a lost response must not overwrite the saved status.
+      if (inactive && current == ClientStatus.inactive) return;
+      if (current != expectedStatus) throw StateError('Account status changed. Reopen the client.');
+      if (inactive) {
+        if ((data['bikeNumber'] as String? ?? '').trim().isNotEmpty) {
+          throw StateError('Return the assigned bike before making this client inactive.');
+        }
+        tx.update(ref, {'status': 'inactive', 'inactivePreviousStatus': current.name,
+          'inactivatedAt': FieldValue.serverTimestamp()});
+      } else {
+        if (current != ClientStatus.inactive) throw StateError('Client is not inactive.');
+        final previous = statusFromString(data['inactivePreviousStatus'] as String?);
+        tx.update(ref, {'status': previous == ClientStatus.inactive ? 'pendingInfo' : previous.name,
+          'reactivatedAt': FieldValue.serverTimestamp()});
+      }
+    }, timeout: const Duration(seconds: 20), maxAttempts: 3);
   }
 
   /// Confirms only the version of the client's information that was reviewed.
@@ -179,28 +235,54 @@ class FirestoreService {
     });
   }
 
-  Future<void> deleteClient(String id) async {
+  Future<void> deleteClient(String id,
+      {String? expectedUsername, String? expectedBikeNumber}) async {
     await _db.runTransaction((tx) async {
       final clientRef = _clients.doc(id);
       final client = await tx.get(clientRef);
       if (!client.exists) return;
-      final bikeId = BikeService.normalizeId(client.data()!['bikeNumber'] as String? ?? '');
-      final bikeRef = BikeService.validateId(bikeId) == null ? _db.collection('bikes').doc(bikeId) : null;
+      final data = client.data()!;
+      if ((expectedUsername != null && data['username'] != expectedUsername) ||
+          (expectedBikeNumber != null &&
+              (data['bikeNumber'] ?? '') != expectedBikeNumber)) {
+        throw StateError(
+            'Client details changed. Reopen the client before deleting.');
+      }
+      final username = (data['username'] as String? ?? '').trim().toLowerCase();
+      final bikeId = BikeService.normalizeId(
+          client.data()!['bikeNumber'] as String? ?? '');
+      final bikeRef = BikeService.validateId(bikeId) == null
+          ? _db.collection('bikes').doc(bikeId)
+          : null;
       final bike = bikeRef == null ? null : await tx.get(bikeRef);
-      if (bike != null && bike.exists && Bike.normalizeStatus(bike.data()!['status'] as String?) == 'rented') {
+      if (bike != null &&
+          bike.exists &&
+          Bike.normalizeStatus(bike.data()!['status'] as String?) == 'rented') {
         // Require an explicit inspection before reassigning a deleted client's bike.
-        tx.update(bikeRef!, {'status': 'unavailable', 'updatedAt': FieldValue.serverTimestamp()});
+        tx.update(bikeRef!, {
+          'status': 'unavailable',
+          'updatedAt': FieldValue.serverTimestamp()
+        });
+      }
+      tx.set(_db.collection('deletedClients').doc(id), {
+        'deletedAt': FieldValue.serverTimestamp(),
+        'cleanupStatus': 'pending',
+      });
+      if (validateUsername(username) == null) {
+        tx.set(
+            _db.collection('deletedUsernames').doc(username), {'clientId': id});
       }
       tx.delete(clientRef);
-    });
+    }, timeout: const Duration(seconds: 20), maxAttempts: 3);
   }
 
   // ---------- Monthly rental payment ----------
   Future<PaymentConfirmationResult> confirmPayment(
-    String clientId, DateTime expectedPaymentDate,
+    String clientId,
+    DateTime expectedPaymentDate,
   ) async {
     final clientRef = _clients.doc(clientId);
-    final notificationRef = clientRef.collection('notifications').doc();
+    final notificationRef = _messages.doc();
     final billingMonth = PaymentRecord.monthKey(expectedPaymentDate);
     final paymentRef = _payments.doc('${clientId}_$billingMonth');
     PaymentConfirmationResult? prepared;
@@ -208,8 +290,11 @@ class FirestoreService {
     try {
       return await _db.runTransaction((transaction) async {
         final snapshot = await transaction.get(clientRef);
-        if (!snapshot.exists) throw StateError('Client account no longer exists.');
+        if (!snapshot.exists) {
+          throw StateError('Client account no longer exists.');
+        }
         final client = ClientModel.fromDoc(snapshot);
+        if (client.status == ClientStatus.inactive) throw StateError('Reactivate the client before confirming a rental payment.');
         final dueDate = client.nextPaymentDate;
         if (dueDate == null || !dueDate.isAtSameMomentAs(expectedPaymentDate)) {
           throw PaymentDateChangedException();
@@ -218,7 +303,8 @@ class FirestoreService {
           throw PaymentAlreadyRecordedException();
         }
 
-        final result = PaymentConfirmationResult.forDueDate(dueDate, client.paymentDayOfMonth);
+        final result = PaymentConfirmationResult.forDueDate(
+            dueDate, client.paymentDayOfMonth);
         prepared = result;
         // The payment record, due date advance and notification commit together.
         // The deterministic payment ID also prevents a duplicate month.
@@ -237,23 +323,34 @@ class FirestoreService {
           'confirmedAt': FieldValue.serverTimestamp(),
           'notificationId': notificationRef.id,
         });
-        transaction.set(notificationRef, _notificationFields('Payment Confirmed', result.notificationMessage));
+        transaction.set(notificationRef, {
+          ..._notificationFields(
+              'Payment Confirmed', result.notificationMessage),
+          'clientId': client.id,
+          'username': client.username,
+          'clientName': client.fullName,
+          'type': 'payment'
+        });
         return result;
-      }, timeout: const Duration(seconds: 15), maxAttempts: 3)
-          .timeout(const Duration(seconds: 40));
+      },
+          timeout: const Duration(seconds: 15),
+          maxAttempts: 3).timeout(const Duration(seconds: 40));
     } catch (error) {
       // Check the notification written by this attempt if the server response
       // was lost. Its existence proves the atomic transaction committed.
       if (prepared != null) {
         try {
-          final notification = await notificationRef.get(const GetOptions(source: Source.server))
+          final notification = await notificationRef
+              .get(const GetOptions(source: Source.server))
               .timeout(const Duration(seconds: 8));
           if (notification.exists) return prepared!;
         } catch (_) {
           throw PaymentConfirmationUncertainException();
         }
       }
-      if (error is TimeoutException) throw PaymentConfirmationUncertainException();
+      if (error is TimeoutException) {
+        throw PaymentConfirmationUncertainException();
+      }
       rethrow;
     }
   }
@@ -269,10 +366,13 @@ class FirestoreService {
   }) async {
     Query<Map<String, dynamic>> query = _payments;
     if (clientId != null) query = query.where('clientId', isEqualTo: clientId);
-    if (billingMonth != null) query = query.where('billingMonth', isEqualTo: billingMonth);
+    if (billingMonth != null) {
+      query = query.where('billingMonth', isEqualTo: billingMonth);
+    }
 
     if (clientId != null) {
-      final snapshot = await query.get(const GetOptions(source: Source.server))
+      final snapshot = await query
+          .get(const GetOptions(source: Source.server))
           .timeout(const Duration(seconds: 20));
       final records = snapshot.docs.map(PaymentRecord.fromDoc).toList()
         ..sort(PaymentRecord.newestFirst);
@@ -281,7 +381,9 @@ class FirestoreService {
 
     query = query.orderBy('billingMonth', descending: true);
     if (cursor != null) query = query.startAfterDocument(cursor);
-    final snapshot = await query.limit(limit + 1).get(const GetOptions(source: Source.server))
+    final snapshot = await query
+        .limit(limit + 1)
+        .get(const GetOptions(source: Source.server))
         .timeout(const Duration(seconds: 20));
     final docs = snapshot.docs.take(limit).toList();
     final records = docs.map(PaymentRecord.fromDoc).toList()
@@ -293,81 +395,70 @@ class FirestoreService {
     );
   }
 
-  // ---------- Notifications (per client) ----------
-  Future<void> sendNotification(String clientId, String title, String message) async {
-    await _clients.doc(clientId).collection('notifications').add(_notificationFields(title, message));
+  // ---------- Global messages ----------
+  Future<void> sendNotification(
+      String clientId, String title, String message) async {
+    final client = await getClient(clientId);
+    if (client == null) throw StateError('Client no longer exists.');
+    await _messages.add({
+      ..._notificationFields(title, message),
+      'clientId': client.id,
+      'username': client.username,
+      'clientName': client.fullName,
+      'type': 'manual'
+    });
   }
 
   Map<String, dynamic> _notificationFields(String title, String message) => {
-      'title': title,
-      'message': message,
-      'createdAt': FieldValue.serverTimestamp(),
-      'read': false,
-    };
+        'title': title,
+        'message': message,
+        'createdAt': FieldValue.serverTimestamp(),
+        'pushRequested': true,
+      };
 
-  Stream<List<Map<String, dynamic>>> watchNotifications(String clientId) {
-    return _clients
-        .doc(clientId)
-        .collection('notifications')
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map((snap) => snap.docs.map((d) => {...d.data(), 'id': d.id}).toList());
+  Query<Map<String, dynamic>> _messageQuery(List<String> clientIds) {
+    Query<Map<String, dynamic>> query = _messages;
+    if (clientIds.length == 1) {
+      query = query.where('clientId', isEqualTo: clientIds.single);
+    }
+    return query.orderBy('createdAt', descending: true);
   }
 
-  Query<Map<String, dynamic>> _notificationQuery(String clientId) =>
-      _clients.doc(clientId).collection('notifications')
-          .orderBy('createdAt', descending: true);
+  Stream<List<Map<String, dynamic>>> watchNotifications(String clientId) =>
+      _messageQuery([clientId]).snapshots().map((snap) =>
+          snap.docs.map((doc) => {...doc.data(), 'id': doc.id}).toList());
 
-  /// Shows the global recent notifications while retaining the existing
-  /// per-client collections and their Firestore security rules.
   Stream<List<ClientNotification>> watchRecentNotifications(
-    List<String> clientIds, {int limit = 5}
-  ) {
-    final ids = clientIds.toSet();
-    if (ids.isEmpty) return Stream.value([]);
-
-    final recent = <String, List<ClientNotification>>{};
-    final subscriptions = <StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>[];
-    late final StreamController<List<ClientNotification>> controller;
-    controller = StreamController<List<ClientNotification>>(
-      onListen: () {
-        for (final id in ids) {
-          subscriptions.add(_notificationQuery(id).limit(limit).snapshots().listen((snapshot) {
-            recent[id] = snapshot.docs.map((doc) => ClientNotification.fromDoc(id, doc)).toList();
-            if (recent.length == ids.length) {
-              final items = recent.values.expand((items) => items).toList()
-                ..sort(ClientNotification.newestFirst);
-              controller.add(items.take(limit).toList());
-            }
-          }, onError: controller.addError));
-        }
-      },
-      onCancel: () async {
-        await Future.wait(subscriptions.map((subscription) => subscription.cancel()));
-      },
-    );
-    return controller.stream;
-  }
+          List<String> clientIds,
+          {int limit = 5}) =>
+      _messages
+          .orderBy('createdAt', descending: true)
+          .limit(limit)
+          .snapshots()
+          .map((snap) => snap.docs
+              .map((doc) => ClientNotification.fromDoc(
+                  doc.data()['clientId'] as String? ?? '', doc))
+              .toList());
 
   NotificationHistoryPager notificationHistory(List<String> clientIds) =>
-      NotificationHistoryPager(clientIds, _loadNotificationBatch);
+      NotificationHistoryPager.global((after, limit) async {
+        var query = _messageQuery(clientIds);
+        if (after != null) query = query.startAfterDocument(after.snapshot!);
+        final snapshot = await query
+            .limit(limit)
+            .get(const GetOptions(source: Source.server))
+            .timeout(const Duration(seconds: 20));
+        return snapshot.docs
+            .map((doc) => ClientNotification.fromDoc(
+                doc.data()['clientId'] as String? ?? '', doc))
+            .toList();
+      });
 
   Future<int> notificationCount(List<String> clientIds) async {
-    final counts = await Future.wait(clientIds.toSet().map((id) async {
-      final result = await _notificationQuery(id).count().get()
-          .timeout(const Duration(seconds: 20));
-      return result.count ?? 0;
-    }));
-    return counts.fold<int>(0, (total, itemCount) => total + itemCount);
-  }
-
-  Future<List<ClientNotification>> _loadNotificationBatch(
-    String clientId, ClientNotification? after, int limit,
-  ) async {
-    var query = _notificationQuery(clientId);
-    if (after != null) query = query.startAfterDocument(after.snapshot!);
-    final snapshot = await query.limit(limit).get(const GetOptions(source: Source.server))
+    final result = await _messageQuery(clientIds)
+        .count()
+        .get()
         .timeout(const Duration(seconds: 20));
-    return snapshot.docs.map((doc) => ClientNotification.fromDoc(clientId, doc)).toList();
+    return result.count ?? 0;
   }
 }

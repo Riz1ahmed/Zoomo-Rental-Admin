@@ -147,13 +147,21 @@ class BikeService {
   /// Read the bike before discovering references, then verify its version in
   /// the transaction. A concurrent assignment changes updatedAt and forces
   /// the admin to retry instead of leaving a newly assigned client behind.
-  Future<void> deleteBike(String id) async {
+  Future<void> deleteBike(String id, {Bike? expectedBike}) async {
     id = normalizeId(id);
     if (validateId(id) != null) throw const BikeException('Invalid bike ID.');
     final ref = _bikes.doc(id);
     final before = await ref
         .get(const GetOptions(source: Source.server))
         .timeout(const Duration(seconds: 15));
+    if (expectedBike != null && before.exists) {
+      final current = Bike.fromDoc(before);
+      if (current.status != expectedBike.status || current.color != expectedBike.color ||
+          current.mainBatteryId != expectedBike.mainBatteryId || current.notes != expectedBike.notes ||
+          current.createdAt != expectedBike.createdAt || current.updatedAt != expectedBike.updatedAt) {
+        throw const BikeException('Bike details changed. Reopen the bike before deleting.');
+      }
+    }
     final clients = await _clients
         .get(const GetOptions(source: Source.server))
         .timeout(const Duration(seconds: 15));
@@ -206,12 +214,15 @@ class BikeService {
       throw const BikeException('Please select a different bike.');
     }
     final clientRef = _clients.doc(clientId);
-    final notificationRef = clientRef.collection('notifications').doc();
+    final notificationRef = db.collection('messages').doc();
     try {
       await db.runTransaction((tx) async {
         final client = await tx.get(clientRef);
         if (!client.exists) {
           throw const BikeException('Client no longer exists.');
+        }
+        if (targetId.isNotEmpty && client.data()!['status'] == 'inactive') {
+          throw const BikeException('Reactivate the client before assigning a bike.');
         }
         if ((client.data()!['bikeNumber'] ?? '') != expectedOldId) {
           throw const BikeException(
@@ -259,6 +270,10 @@ class BikeService {
                 ? 'Bike $targetId has been assigned to you.'
                 : 'Your bike has been changed from $expectedOldId to $targetId.';
         tx.set(notificationRef, {
+          'clientId': clientId,
+          'username': client.data()!['username'] ?? '',
+          'clientName': client.data()!['fullName'] ?? '',
+          'pushRequested': true,
           'title': title,
           'message': message,
           'type': 'bikeAssignment',

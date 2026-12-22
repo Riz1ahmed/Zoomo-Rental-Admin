@@ -74,6 +74,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       color: switch (filter) {
                         ClientFilter.dueSoon => AppColors.warning,
                         ClientFilter.blocked => AppColors.danger,
+                        ClientFilter.inactive => AppColors.textSecondary,
                         _ => AppColors.primary,
                       },
                       onTap: () => Navigator.of(context).push(
@@ -138,7 +139,7 @@ class _RecentNotificationsState extends State<_RecentNotifications> {
       children: [
         Row(
           children: [
-            Expanded(child: Text('Recent Notifications', style: Theme.of(context).textTheme.titleMedium)),
+            Expanded(child: Text('Recent Messages', style: Theme.of(context).textTheme.titleMedium)),
             TextButton(
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const NotificationHistoryScreen()),
@@ -151,7 +152,7 @@ class _RecentNotificationsState extends State<_RecentNotifications> {
           stream: _notifications,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
-              return const Text('Unable to load notifications.');
+              return const Text('Unable to load messages.');
             }
             if (!snapshot.hasData) {
               return const Padding(padding: EdgeInsets.all(24),
@@ -160,13 +161,13 @@ class _RecentNotificationsState extends State<_RecentNotifications> {
             final notifications = snapshot.data!;
             if (notifications.isEmpty) {
               return const Padding(padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text('No notifications yet', style: TextStyle(color: AppColors.textSecondary)));
+                  child: Text('No messages yet', style: TextStyle(color: AppColors.textSecondary)));
             }
             return Column(
               children: [
                 for (final notification in notifications)
                   NotificationTile(notification: notification,
-                    recipient: names[notification.clientId] ?? notification.clientId),
+                    recipient: names[notification.clientId] ?? notification.deletedRecipientLabel),
               ],
             );
           },
