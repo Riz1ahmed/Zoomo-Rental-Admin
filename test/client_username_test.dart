@@ -1,4 +1,4 @@
-import 'package:ebike_admin/services/firestore_service.dart';
+import 'package:ebike_admin/data/datasources/remote/firestore_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,6 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:ebike_admin/models/client_notification.dart';
-import 'package:ebike_admin/widgets/notification_tile.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ebike_admin/domain/entities/record_instant.dart';
+import 'package:ebike_admin/domain/entities/client_notification.dart';
+import 'package:ebike_admin/presentation/messages/widgets/notification_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,15 +19,16 @@ void main() {
       clientId: 'rizwan',
       title: 'Payment reminder',
       message: message,
-      createdAt: Timestamp.fromDate(DateTime(2026, 12, 19, 14, 30)),
+      createdAt: RecordInstant.fromDate(DateTime(2026, 12, 19, 14, 30)),
     );
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
       home: Scaffold(
         body: NotificationTile(
             notification: notification, recipient: 'Rizwan (rizwan)'),
       ),
-    ));
+    )));
 
     final preview = tester.widget<Text>(find.text(message));
     expect(preview.maxLines, 1);

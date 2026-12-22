@@ -1,8 +1,10 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:ebike_admin/models/client_model.dart';
-import 'package:ebike_admin/models/payment_record.dart';
-import 'package:ebike_admin/screens/payment_history_screen.dart';
-import 'package:ebike_admin/services/firestore_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ebike_admin/domain/entities/payment_history_page.dart';
+import 'package:ebike_admin/domain/entities/page_cursor.dart';
+import 'package:ebike_admin/domain/entities/client_model.dart';
+import 'package:ebike_admin/domain/entities/payment_record.dart';
+import 'package:ebike_admin/presentation/payments/payment_history_screen.dart';
+import 'package:ebike_admin/data/datasources/remote/firestore_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,7 +45,7 @@ class _HistoryFirestore implements FirestoreService {
   Future<PaymentHistoryPage> loadPaymentHistory(
       {String? clientId,
       String? billingMonth,
-      DocumentSnapshot<Map<String, dynamic>>? cursor,
+      PageCursor? cursor,
       int limit = 30}) async {
     latestClientId = clientId;
     latestMonth = billingMonth;
@@ -64,11 +66,12 @@ void main() {
       'Admin history groups payments by month and preselects the client',
       (tester) async {
     final service = _HistoryFirestore();
-    await tester.pumpWidget(MaterialApp(
-        home: PaymentHistoryScreen(
+    await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
+            home: PaymentHistoryScreen(
       initialClientId: 'alice',
       firestore: service,
-    )));
+    ))));
     await tester.pumpAndSettle();
     expect(service.latestClientId, 'alice');
     expect(find.text('January 2027'), findsOneWidget);

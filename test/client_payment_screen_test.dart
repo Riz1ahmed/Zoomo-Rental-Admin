@@ -1,8 +1,9 @@
-import 'package:ebike_admin/models/client_model.dart';
-import 'package:ebike_admin/models/payment_confirmation.dart';
-import 'package:ebike_admin/screens/client_detail_screen.dart';
-import 'package:ebike_admin/services/firestore_service.dart';
-import 'package:ebike_admin/theme.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ebike_admin/domain/entities/client_model.dart';
+import 'package:ebike_admin/domain/entities/payment_confirmation.dart';
+import 'package:ebike_admin/presentation/clients/client_detail_screen.dart';
+import 'package:ebike_admin/data/datasources/remote/firestore_service.dart';
+import 'package:ebike_admin/presentation/common/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,11 +19,14 @@ class _PaymentFirestore implements FirestoreService {
   );
   ClientStatus? previousStatus;
   @override
-  Future<void> setInactive(String id, {required bool inactive, required ClientStatus expectedStatus}) async {
+  Future<void> setInactive(String id,
+      {required bool inactive, required ClientStatus expectedStatus}) async {
     expect(client.status, expectedStatus);
     if (inactive) previousStatus = client.status;
-    client = client.copyWith(status: inactive ? ClientStatus.inactive : previousStatus!);
+    client = client.copyWith(
+        status: inactive ? ClientStatus.inactive : previousStatus!);
   }
+
   int paymentCalls = 0;
   Map<String, dynamic>? lastUpdate;
 
@@ -65,20 +69,28 @@ Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  testWidgets('Client details can confirm inactivity then reactivate', (tester) async {
+  testWidgets('Client details can confirm inactivity then reactivate',
+      (tester) async {
     final service = _PaymentFirestore();
-    await tester.pumpWidget(MaterialApp(home: ClientDetailScreen(clientId: 'example', firestore: service)));
+    await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
+            home:
+                ClientDetailScreen(clientId: 'example', firestore: service))));
     await tester.pumpAndSettle();
     await _scrollTo(tester, find.widgetWithText(OutlinedButton, 'Inactive'));
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Inactive')); await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Make Inactive')); await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Inactive'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Make Inactive'));
+    await tester.pumpAndSettle();
     expect(service.client.status, ClientStatus.inactive);
     expect(find.text('Reactivate'), findsOneWidget);
     // Let the success snackbar above the bottom actions disappear.
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Reactivate')); await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Reactivate')); await tester.pumpAndSettle();
+    await tester.tap(find.text('Reactivate'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Reactivate'));
+    await tester.pumpAndSettle();
     expect(service.client.status, ClientStatus.active);
     expect(service.client.rentalAmount, '150');
     expect(find.widgetWithText(OutlinedButton, 'Inactive'), findsOneWidget);
@@ -92,10 +104,11 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final service = _PaymentFirestore();
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
       theme: buildAppTheme(),
       home: ClientDetailScreen(clientId: 'example', firestore: service),
-    ));
+    )));
     await tester.pumpAndSettle();
     await _scrollTo(tester, find.text('Is Paid?'));
     expect(find.text('31 Jan 2027'), findsOneWidget);
@@ -130,8 +143,10 @@ void main() {
       'Rental amount visibility starts off and can be changed independently',
       (tester) async {
     final service = _PaymentFirestore();
-    await tester.pumpWidget(MaterialApp(
-        home: ClientDetailScreen(clientId: 'example', firestore: service)));
+    await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
+            home:
+                ClientDetailScreen(clientId: 'example', firestore: service))));
     await tester.pumpAndSettle();
     await _scrollTo(tester, find.byType(Switch));
     await tester.ensureVisible(find.byType(Switch));

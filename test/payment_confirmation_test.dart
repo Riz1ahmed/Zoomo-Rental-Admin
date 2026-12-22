@@ -1,4 +1,4 @@
-import 'package:ebike_admin/models/payment_confirmation.dart';
+import 'package:ebike_admin/domain/entities/payment_confirmation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

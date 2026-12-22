@@ -1,30 +1,28 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'theme.dart';
-import 'screens/dashboard_screen.dart';
-import 'screens/login_screen.dart';
-import 'services/session.dart';
-import 'firebase_options.dart';
+import 'package:ebike_admin/data/datasources/remote/firebase_initializer.dart';
+import 'package:ebike_admin/presentation/common/theme.dart';
+import 'package:ebike_admin/presentation/dashboard/dashboard_screen.dart';
+import 'package:ebike_admin/presentation/auth/login_screen.dart';
+import 'package:ebike_admin/core/di/dependencies.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-  await Session.instance.init();
-  runApp(const AdminApp());
+  await initializeFirebase();
+  await AdminDependencies.session.init();
+  runApp(const ProviderScope(child: AdminApp()));
 }
 
-class AdminApp extends StatelessWidget {
+class AdminApp extends ConsumerWidget {
   const AdminApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
       title: 'E-Bike Admin',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
-      home: Session.instance.isLoggedIn
+      home: ref.watch(sessionRepositoryProvider).isLoggedIn
           ? const DashboardScreen()
           : const LoginScreen(),
     );

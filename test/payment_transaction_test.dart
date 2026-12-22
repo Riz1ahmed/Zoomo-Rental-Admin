@@ -1,10 +1,11 @@
+import 'package:ebike_admin/core/errors/client_errors.dart';
 // Test-only doubles record transaction operations without writing to Firebase.
 // ignore_for_file: subtype_of_sealed_class
 
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:ebike_admin/services/firestore_service.dart';
+import 'package:ebike_admin/data/datasources/remote/firestore_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _MemoryFirestore implements FirebaseFirestore {

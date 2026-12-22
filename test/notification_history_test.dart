@@ -1,9 +1,10 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:ebike_admin/models/client_model.dart';
-import 'package:ebike_admin/models/client_notification.dart';
-import 'package:ebike_admin/screens/notification_history_screen.dart';
-import 'package:ebike_admin/services/firestore_service.dart';
-import 'package:ebike_admin/services/notification_history_pager.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ebike_admin/domain/entities/record_instant.dart';
+import 'package:ebike_admin/domain/entities/client_model.dart';
+import 'package:ebike_admin/domain/entities/client_notification.dart';
+import 'package:ebike_admin/presentation/messages/notification_history_screen.dart';
+import 'package:ebike_admin/data/datasources/remote/firestore_service.dart';
+import 'package:ebike_admin/domain/usecases/notification_history_pager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -13,7 +14,7 @@ ClientNotification _notification(String clientId, int index, int minute) {
     clientId: clientId,
     title: '$clientId notification $index',
     message: 'Test message',
-    createdAt: Timestamp.fromDate(
+    createdAt: RecordInstant.fromDate(
         DateTime(2026, 12, 19).add(Duration(minutes: minute))),
   );
 }
@@ -52,13 +53,17 @@ class _FakeFirestoreService implements FirestoreService {
 }
 
 void main() {
-  test('Global history pages use one bounded query and keep cursor on retry', () async {
+  test('Global history pages use one bounded query and keep cursor on retry',
+      () async {
     final source = [for (var i = 0; i < 30; i++) _notification('alice', i, i)];
     final cursors = <ClientNotification?>[];
     var failNext = false;
     final pager = NotificationHistoryPager.global((after, limit) async {
       cursors.add(after);
-      if (failNext) { failNext = false; throw StateError('offline'); }
+      if (failNext) {
+        failNext = false;
+        throw StateError('offline');
+      }
       return _batch(source, after, limit);
     });
     final first = await pager.nextPage();
@@ -121,11 +126,12 @@ void main() {
 
   testWidgets('Client history opens prefiltered and can switch to all clients',
       (tester) async {
-    await tester.pumpWidget(MaterialApp(
-        home: NotificationHistoryScreen(
+    await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
+            home: NotificationHistoryScreen(
       initialClientId: 'bob',
       firestore: _FakeFirestoreService(),
-    )));
+    ))));
     await tester.pumpAndSettle();
     expect(find.text('bob notification 1'), findsOneWidget);
     expect(find.text('alice notification 1'), findsNothing);

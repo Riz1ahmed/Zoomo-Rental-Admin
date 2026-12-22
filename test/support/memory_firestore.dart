@@ -29,8 +29,10 @@ class MemoryFirestore implements FirebaseFirestore {
     final result = await transactionHandler(transaction);
     // Resolve server timestamp sentinels like a committed Firestore snapshot.
     final now = Timestamp.now();
-    documents.addAll(transaction.writes.map((path, fields) => MapEntry(path,
-      fields.map((key, value) => MapEntry(key, value is FieldValue ? now : value)))));
+    documents.addAll(transaction.writes.map((path, fields) => MapEntry(
+        path,
+        fields.map((key, value) =>
+            MapEntry(key, value is FieldValue ? now : value)))));
     for (final path in transaction.deleted) {
       documents.remove(path);
     }

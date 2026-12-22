@@ -1,8 +1,9 @@
-import 'package:ebike_admin/models/client_model.dart';
-import 'package:ebike_admin/models/client_notification.dart';
-import 'package:ebike_admin/screens/dashboard_screen.dart';
-import 'package:ebike_admin/services/firestore_service.dart';
-import 'package:ebike_admin/theme.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ebike_admin/domain/entities/client_model.dart';
+import 'package:ebike_admin/domain/entities/client_notification.dart';
+import 'package:ebike_admin/presentation/dashboard/dashboard_screen.dart';
+import 'package:ebike_admin/data/datasources/remote/firestore_service.dart';
+import 'package:ebike_admin/presentation/common/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -40,10 +41,11 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
       theme: buildAppTheme(),
       home: DashboardScreen(firestore: _DashboardFirestore()),
-    ));
+    )));
     await tester.pumpAndSettle();
 
     for (final label in [

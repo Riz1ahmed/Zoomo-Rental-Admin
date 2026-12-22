@@ -1,10 +1,12 @@
-import 'package:ebike_admin/widgets/client_created_dialog.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ebike_admin/presentation/clients/widgets/client_created_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('Shares the credentials and onboarding instructions', (tester) async {
+  testWidgets('Shares the credentials and onboarding instructions',
+      (tester) async {
     const channel = MethodChannel('dev.fluttercommunity.plus/share');
     final messenger = tester.binding.defaultBinaryMessenger;
     MethodCall? shareCall;
@@ -14,7 +16,8 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
       home: Scaffold(
         body: Builder(
           builder: (context) => TextButton(
@@ -29,7 +32,7 @@ void main() {
           ),
         ),
       ),
-    ));
+    )));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     expect(find.text('Client created successfully'), findsOneWidget);
@@ -39,7 +42,8 @@ void main() {
 
     expect(shareCall?.method, 'share');
     final message = (shareCall?.arguments as Map)['text'] as String;
-    expect(message, startsWith('Username: testclient\nPassword: test-password'));
+    expect(
+        message, startsWith('Username: testclient\nPassword: test-password'));
     expect(message, contains('Cycle Rental Customer app'));
     expect(message, contains('tap Submit'));
     expect(message, contains('Wait for admin approval'));

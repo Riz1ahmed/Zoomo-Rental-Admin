@@ -1,7 +1,10 @@
-import 'package:ebike_admin/models/bike.dart';
-import 'package:ebike_admin/services/bike_service.dart';
-import 'package:ebike_admin/services/firestore_service.dart';
+import 'package:ebike_admin/core/errors/bike_error.dart';
+import 'package:ebike_admin/data/models/bike_mapper.dart';
+import 'package:ebike_admin/domain/entities/bike.dart';
+import 'package:ebike_admin/data/datasources/remote/bike_service.dart';
+import 'package:ebike_admin/data/datasources/remote/firestore_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/memory_firestore.dart';
 
 void main() {
@@ -12,20 +15,86 @@ void main() {
     service = BikeService(db);
   });
 
-  Future<void> create(String id, {String status = 'available'}) =>
+  Future<void> create(String id, {BikeStatus status = BikeStatus.available}) =>
       service.createBike(
-          id: id, color: 'black', mainBatteryId: 'BAT-1', status: status);
+        id: id,
+        color: 'black',
+        mainBatteryId: 'BAT-1',
+        status: status,
+      );
   void client(String id, String bike) {
     db.documents['clients/$id'] = {'username': id, 'bikeNumber': bike};
   }
 
-  Future<void> assign(String clientId, String old, String next,
-          {String returned = 'available'}) =>
-      service.changeBike(
-          clientId: clientId,
-          expectedOldId: old,
-          newId: next,
-          returnedStatus: returned);
+  Future<void> assign(
+    String clientId,
+    String old,
+    String next, {
+    BikeStatus returned = BikeStatus.available,
+  }) => service.changeBike(
+    clientId: clientId,
+    expectedOldId: old,
+    newId: next,
+    returnedStatus: returned,
+  );
+
+  test('Bike status codec round trips all canonical stored strings', () {
+    final expected = <BikeStatus, String>{
+      BikeStatus.available: 'available',
+      BikeStatus.rented: 'rented',
+      BikeStatus.unavailable: 'unavailable',
+      BikeStatus.sold: 'sold',
+    };
+    for (final status in BikeStatus.values) {
+      expect(BikeMapper.statusToString(status), expected[status]);
+      expect(BikeMapper.statusFromString(expected[status]), status);
+    }
+    expect(BikeMapper.statusFromString('free'), BikeStatus.available);
+    expect(BikeMapper.statusFromString('assigned'), BikeStatus.rented);
+    for (final invalid in <String?>[null, '', 'busy', 'invalid', 'AVAILABLE']) {
+      expect(BikeMapper.statusFromString(invalid), BikeStatus.unavailable);
+    }
+  });
+
+  test('Unknown or missing bike statuses cannot be assigned', () async {
+    client('alice', '');
+    for (final raw in <String?>[null, 'unknown']) {
+      await create('A');
+      if (raw == null) {
+        db.documents['bikes/A']!.remove('status');
+      } else {
+        db.documents['bikes/A']!['status'] = raw;
+      }
+      final mapped = BikeMapper.fromDoc(
+        MemorySnapshot('A', db.documents['bikes/A']),
+      );
+      expect(mapped.status, BikeStatus.unavailable);
+      await expectLater(
+        assign('alice', '', 'A'),
+        throwsA(isA<BikeException>()),
+      );
+      expect(db.documents['clients/alice']!['bikeNumber'], '');
+      expect(db.documents['bikes/A']!['status'], raw);
+      db.documents.remove('bikes/A');
+    }
+  });
+
+  test('Manual creation and returned status cannot use Rented', () async {
+    await expectLater(
+      create('A', status: BikeStatus.rented),
+      throwsA(isA<BikeException>()),
+    );
+    expect(db.documents.containsKey('bikes/A'), false);
+    client('alice', '');
+    await create('A');
+    await assign('alice', '', 'A');
+    await expectLater(
+      assign('alice', 'A', '', returned: BikeStatus.rented),
+      throwsA(isA<BikeException>()),
+    );
+    expect(db.documents['clients/alice']!['bikeNumber'], 'A');
+    expect(db.documents['bikes/A']!['status'], 'rented');
+  });
 
   test('Bike IDs are normalized and invalid IDs rejected', () {
     expect(BikeService.normalizeId(' zm-01 '), 'ZM-01');
@@ -44,16 +113,14 @@ void main() {
     expect(db.documents.length, 1);
   });
 
-  test(
-      'Assignment and exchange update both bikes, client and notification atomically',
-      () async {
+  test('Assignment and exchange update both bikes, client and notification atomically', () async {
     client('alice', '');
     await create('A');
     await create('B');
     await assign('alice', '', 'A');
     expect(db.documents['bikes/A']!['status'], 'rented');
     expect(db.documents['clients/alice']!['bikeNumber'], 'A');
-    await assign('alice', 'A', 'B', returned: 'unavailable');
+    await assign('alice', 'A', 'B', returned: BikeStatus.unavailable);
     expect(db.documents['bikes/A']!['status'], 'unavailable');
     expect(db.documents['bikes/B']!['status'], 'rented');
     expect(db.documents['clients/alice']!['bikeNumber'], 'B');
@@ -69,13 +136,11 @@ void main() {
     expect(db.documents['bikes/B']!.containsKey('clientId'), false);
   });
 
-  test(
-      'Unavailable or already assigned bike rejects assignment without partial writes',
-      () async {
+  test('Unavailable or already assigned bike rejects assignment without partial writes', () async {
     client('alice', '');
     client('bob', '');
     await create('A');
-    await create('B', status: 'unavailable');
+    await create('B', status: BikeStatus.unavailable);
     await assign('alice', '', 'A');
     final writes = db.transactionWrites;
     for (final id in ['A', 'B', 'MISSING']) {
@@ -85,16 +150,21 @@ void main() {
     expect(db.documents['clients/bob']!['bikeNumber'], '');
   });
 
-  test('Stale client selection cannot overwrite a more recent assignment',
-      () async {
-    client('alice', '');
-    await create('A');
-    await create('B');
-    await assign('alice', '', 'A');
-    await expectLater(assign('alice', '', 'B'), throwsA(isA<BikeException>()));
-    expect(db.documents['bikes/B']!['status'], 'available');
-    expect(db.documents['clients/alice']!['bikeNumber'], 'A');
-  });
+  test(
+    'Stale client selection cannot overwrite a more recent assignment',
+    () async {
+      client('alice', '');
+      await create('A');
+      await create('B');
+      await assign('alice', '', 'A');
+      await expectLater(
+        assign('alice', '', 'B'),
+        throwsA(isA<BikeException>()),
+      );
+      expect(db.documents['bikes/B']!['status'], 'available');
+      expect(db.documents['clients/alice']!['bikeNumber'], 'A');
+    },
+  );
 
   test('Return clears client reference and makes bike free', () async {
     client('alice', '');
@@ -113,9 +183,7 @@ void main() {
     expect(db.documents.containsKey('bikes/old / test'), false);
   });
 
-  test(
-      'Creation links an unambiguous legacy bike and rejects duplicate legacy owners',
-      () async {
+  test('Creation links an unambiguous legacy bike and rejects duplicate legacy owners', () async {
     client('alice', ' zm-1 ');
     await create('ZM-1');
     expect(db.documents['clients/alice']!['bikeNumber'], 'ZM-1');
@@ -126,69 +194,92 @@ void main() {
     expect(db.documents.containsKey('bikes/C'), false);
   });
 
-  test('Assigned status cannot be edited manually and stale edits are rejected',
-      () async {
-    client('alice', '');
-    await create('A');
-    const original = Bike(
-        id: 'A', color: 'black', mainBatteryId: 'BAT-1', status: 'available');
-    await assign('alice', '', 'A');
-    await expectLater(
-        service.updateBike(original,
-            color: 'white',
-            mainBatteryId: 'BAT-2',
-            status: 'available',
-            notes: ''),
-        throwsA(isA<BikeException>()));
-    expect(db.documents['bikes/A']!['status'], 'rented');
-  });
+  test(
+    'Assigned status cannot be edited manually and stale edits are rejected',
+    () async {
+      client('alice', '');
+      await create('A');
+      const original = Bike(
+        id: 'A',
+        color: 'black',
+        mainBatteryId: 'BAT-1',
+        status: BikeStatus.available,
+      );
+      await assign('alice', '', 'A');
+      await expectLater(
+        service.updateBike(
+          original,
+          color: 'white',
+          mainBatteryId: 'BAT-2',
+          status: BikeStatus.available,
+          notes: '',
+        ),
+        throwsA(isA<BikeException>()),
+      );
+      expect(db.documents['bikes/A']!['status'], 'rented');
+    },
+  );
 
-  test('Lost acknowledgement is recovered without duplicating notifications',
-      () async {
-    client('alice', '');
-    await create('A');
-    db.loseAcknowledgement = true;
-    await assign('alice', '', 'A');
-    expect(db.documents['clients/alice']!['bikeNumber'], 'A');
-    expect(db.documents.keys.where((p) => p.startsWith('messages/')).length, 1);
-  });
+  test(
+    'Lost acknowledgement is recovered without duplicating notifications',
+    () async {
+      client('alice', '');
+      await create('A');
+      db.loseAcknowledgement = true;
+      await assign('alice', '', 'A');
+      expect(db.documents['clients/alice']!['bikeNumber'], 'A');
+      expect(
+        db.documents.keys.where((p) => p.startsWith('messages/')).length,
+        1,
+      );
+    },
+  );
 
-  test('Deleting an assigned client moves bike to busy for inspection',
-      () async {
-    client('alice', '');
-    await create('A');
-    await assign('alice', '', 'A');
-    await FirestoreService(firestore: db).deleteClient('alice');
-    expect(db.documents.containsKey('clients/alice'), false);
-    expect(db.documents['bikes/A']!['status'], 'unavailable');
-  });
+  test(
+    'Deleting an assigned client moves bike to busy for inspection',
+    () async {
+      client('alice', '');
+      await create('A');
+      await assign('alice', '', 'A');
+      await FirestoreService(firestore: db).deleteClient('alice');
+      expect(db.documents.containsKey('clients/alice'), false);
+      expect(db.documents['bikes/A']!['status'], 'unavailable');
+    },
+  );
 
-  test('Legacy bike statuses remain compatible with assignment and editing',
-      () async {
-    client('alice', '');
-    await create('A');
-    db.documents['bikes/A']!['status'] = 'free';
-    final legacy = Bike.fromDoc(MemorySnapshot('A', db.documents['bikes/A']));
-    expect(legacy.status, 'available');
-    await service.updateBike(legacy,
-        color: 'white', mainBatteryId: 'BAT-2', status: 'available', notes: '');
-    await assign('alice', '', 'A');
-    db.documents['bikes/A']!['status'] = 'assigned';
-    await assign('alice', 'A', '', returned: 'sold');
-    expect(db.documents['bikes/A']!['status'], 'sold');
-    expect(Bike.normalizeStatus('busy'), 'unavailable');
-  });
+  test(
+    'Legacy bike statuses remain compatible with assignment and editing',
+    () async {
+      client('alice', '');
+      await create('A');
+      db.documents['bikes/A']!['status'] = 'free';
+      final legacy = BikeMapper.fromDoc(
+        MemorySnapshot('A', db.documents['bikes/A']),
+      );
+      expect(legacy.status, BikeStatus.available);
+      await service.updateBike(
+        legacy,
+        color: 'white',
+        mainBatteryId: 'BAT-2',
+        status: BikeStatus.available,
+        notes: '',
+      );
+      await assign('alice', '', 'A');
+      db.documents['bikes/A']!['status'] = 'assigned';
+      await assign('alice', 'A', '', returned: BikeStatus.sold);
+      expect(db.documents['bikes/A']!['status'], 'sold');
+      expect(BikeMapper.statusFromString('busy'), BikeStatus.unavailable);
+    },
+  );
 
   test('Sold bikes stay in inventory but cannot be rented', () async {
     client('alice', '');
-    await create('S', status: 'sold');
+    await create('S', status: BikeStatus.sold);
     await expectLater(assign('alice', '', 'S'), throwsA(isA<BikeException>()));
     expect(db.documents['bikes/S']!['status'], 'sold');
   });
 
-  test(
-      'Delete removes bike and every matching client reference, retaining history',
-      () async {
+  test('Delete removes bike and every matching client reference, retaining history', () async {
     client('alice', '');
     await create('A');
     await assign('alice', '', 'A');
@@ -201,60 +292,84 @@ void main() {
     expect(db.documents['clients/legacy']!['bikeNumber'], '');
     expect(db.documents['clients/other']!['bikeNumber'], 'OTHER');
     expect(db.documents.containsKey('payments/old'), true);
-    expect(db.documents.keys.where((key) => key.startsWith('messages/')).length,
-        1);
-    await service
-        .deleteBike('A'); // Retrying an already completed deletion is safe.
-  });
-
-  test('Concurrent rental stops deletion before any reference is lost',
-      () async {
-    client('alice', '');
-    await create('A');
-    db.beforeTransaction = () {
-      db.documents['bikes/A'] = {
-        ...db.documents['bikes/A']!,
-        'status': 'rented',
-        'updatedAt': 'changed'
-      };
-      db.documents['clients/alice']!['bikeNumber'] = 'A';
-    };
-    await expectLater(service.deleteBike('A'), throwsA(isA<BikeException>()));
-    expect(db.documents.containsKey('bikes/A'), true);
-    expect(db.documents['clients/alice']!['bikeNumber'], 'A');
-  });
-  test('Client deletion reserves identity, retains history and is retryable',
-      () async {
-    client('old-random-id', 'MISSING');
-    db.documents['clients/old-random-id']!['username'] = 'alice';
-    db.documents['payments/paid'] = {'clientId': 'old-random-id'};
-    final service = FirestoreService(firestore: db);
-    await service.deleteClient('old-random-id',
-        expectedUsername: 'alice', expectedBikeNumber: 'MISSING');
-    await service.deleteClient('old-random-id', expectedUsername: 'alice');
-    expect(db.documents['deletedClients/old-random-id']!['cleanupStatus'],
-        'pending');
     expect(
-        db.documents['deletedUsernames/alice']!['clientId'], 'old-random-id');
-    expect(db.documents.containsKey('payments/paid'), true);
+      db.documents.keys.where((key) => key.startsWith('messages/')).length,
+      1,
+    );
+    await service.deleteBike(
+      'A',
+    ); // Retrying an already completed deletion is safe.
   });
 
-  test('Stale deletion confirmation cannot delete a reassigned client',
-      () async {
-    client('alice', 'NEW');
-    await expectLater(
-        FirestoreService(firestore: db).deleteClient('alice',
-            expectedUsername: 'alice', expectedBikeNumber: 'OLD'),
-        throwsStateError);
-    expect(db.documents.containsKey('clients/alice'), true);
-    expect(db.documents.containsKey('deletedClients/alice'), false);
-  });
+  test(
+    'Concurrent rental stops deletion before any reference is lost',
+    () async {
+      client('alice', '');
+      await create('A');
+      db.beforeTransaction = () {
+        db.documents['bikes/A'] = {
+          ...db.documents['bikes/A']!,
+          'status': 'rented',
+          'updatedAt': 'changed',
+        };
+        db.documents['clients/alice']!['bikeNumber'] = 'A';
+      };
+      await expectLater(service.deleteBike('A'), throwsA(isA<BikeException>()));
+      expect(db.documents.containsKey('bikes/A'), true);
+      expect(db.documents['clients/alice']!['bikeNumber'], 'A');
+    },
+  );
+  test(
+    'Client deletion reserves identity, retains history and is retryable',
+    () async {
+      client('old-random-id', 'MISSING');
+      db.documents['clients/old-random-id']!['username'] = 'alice';
+      db.documents['payments/paid'] = {'clientId': 'old-random-id'};
+      final service = FirestoreService(firestore: db);
+      await service.deleteClient(
+        'old-random-id',
+        expectedUsername: 'alice',
+        expectedBikeNumber: 'MISSING',
+      );
+      await service.deleteClient('old-random-id', expectedUsername: 'alice');
+      expect(
+        db.documents['deletedClients/old-random-id']!['cleanupStatus'],
+        'pending',
+      );
+      expect(
+        db.documents['deletedUsernames/alice']!['clientId'],
+        'old-random-id',
+      );
+      expect(db.documents.containsKey('payments/paid'), true);
+    },
+  );
+
+  test(
+    'Stale deletion confirmation cannot delete a reassigned client',
+    () async {
+      client('alice', 'NEW');
+      await expectLater(
+        FirestoreService(firestore: db).deleteClient(
+          'alice',
+          expectedUsername: 'alice',
+          expectedBikeNumber: 'OLD',
+        ),
+        throwsStateError,
+      );
+      expect(db.documents.containsKey('clients/alice'), true);
+      expect(db.documents.containsKey('deletedClients/alice'), false);
+    },
+  );
   test('Bike edited while confirmation is open cannot be deleted', () async {
     await create('A');
-    final reviewed = Bike.fromDoc(MemorySnapshot('A', db.documents['bikes/A']));
+    final reviewed = BikeMapper.fromDoc(
+      MemorySnapshot('A', db.documents['bikes/A']),
+    );
     db.documents['bikes/A']!['mainBatteryId'] = 'REPLACEMENT';
-    await expectLater(service.deleteBike('A', expectedBike: reviewed), throwsA(isA<BikeException>()));
+    await expectLater(
+      service.deleteBike('A', expectedBike: reviewed),
+      throwsA(isA<BikeException>()),
+    );
     expect(db.documents.containsKey('bikes/A'), true);
   });
-
 }

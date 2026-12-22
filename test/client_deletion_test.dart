@@ -1,4 +1,5 @@
-import 'package:ebike_admin/services/firestore_service.dart';
+import 'package:ebike_admin/core/errors/client_errors.dart';
+import 'package:ebike_admin/data/datasources/remote/firestore_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'support/memory_firestore.dart';
 
@@ -8,18 +9,25 @@ class _StaleAvailability extends FirestoreService {
   @override
   Future<bool> usernameExists(String username) async => false;
 }
+
 void main() {
-  test('Creation transaction rejects retired usernames even with stale availability', () async {
+  test(
+      'Creation transaction rejects retired usernames even with stale availability',
+      () async {
     for (final path in ['deletedClients/alice', 'deletedUsernames/alice']) {
-      final db = MemoryFirestore(); db.documents[path] = {};
-      await expectLater(_StaleAvailability(db).createClient(username: 'alice', password: 'test'),
-        throwsA(isA<DuplicateClientUsernameException>()));
+      final db = MemoryFirestore();
+      db.documents[path] = {};
+      await expectLater(
+          _StaleAvailability(db)
+              .createClient(username: 'alice', password: 'test'),
+          throwsA(isA<DuplicateClientUsernameException>()));
       expect(db.documents.containsKey('clients/alice'), false);
     }
   });
   test('Missing client is an idempotent retry with no extra writes', () async {
     final db = MemoryFirestore();
-    await FirestoreService(firestore: db).deleteClient('gone', expectedUsername: 'gone');
+    await FirestoreService(firestore: db)
+        .deleteClient('gone', expectedUsername: 'gone');
     expect(db.documents, isEmpty);
   });
 }

@@ -1,4 +1,4 @@
-import 'package:ebike_admin/services/session.dart';
+import 'package:ebike_admin/data/datasources/local/session.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
