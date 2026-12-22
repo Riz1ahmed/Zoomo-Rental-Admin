@@ -69,15 +69,19 @@ void main() {
     final service = _PaymentFirestore();
     await tester.pumpWidget(MaterialApp(home: ClientDetailScreen(clientId: 'example', firestore: service)));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Make Inactive')); await tester.pumpAndSettle();
+    await _scrollTo(tester, find.widgetWithText(OutlinedButton, 'Inactive'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Inactive')); await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Make Inactive')); await tester.pumpAndSettle();
     expect(service.client.status, ClientStatus.inactive);
     expect(find.text('Reactivate'), findsOneWidget);
+    // Let the success snackbar above the bottom actions disappear.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Reactivate')); await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Reactivate')); await tester.pumpAndSettle();
     expect(service.client.status, ClientStatus.active);
     expect(service.client.rentalAmount, '150');
-    expect(find.text('Make Inactive'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Inactive'), findsOneWidget);
   });
 
   testWidgets(

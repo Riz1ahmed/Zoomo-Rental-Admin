@@ -8,6 +8,7 @@ Future<bool> showTypedDeleteDialog(
   required String title,
   required String identifier,
   required String explanation,
+  List<String> bulletPoints = const [],
   required Future<void> Function() onDelete,
 }) async =>
     await showDialog<bool>(
@@ -17,17 +18,20 @@ Future<bool> showTypedDeleteDialog(
           title: title,
           identifier: identifier,
           explanation: explanation,
+          bulletPoints: bulletPoints,
           onDelete: onDelete),
     ) ??
     false;
 
 class _TypedDeleteDialog extends StatefulWidget {
   final String title, identifier, explanation;
+  final List<String> bulletPoints;
   final Future<void> Function() onDelete;
   const _TypedDeleteDialog(
       {required this.title,
       required this.identifier,
       required this.explanation,
+      required this.bulletPoints,
       required this.onDelete});
   @override
   State<_TypedDeleteDialog> createState() => _TypedDeleteDialogState();
@@ -37,6 +41,15 @@ class _TypedDeleteDialogState extends State<_TypedDeleteDialog> {
   String _typed = '';
   String? _error;
   bool _busy = false;
+  Widget _bullet(Widget content) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('•'),
+          const SizedBox(width: 8),
+          Expanded(child: content),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) => PopScope(
         canPop: !_busy,
@@ -49,8 +62,18 @@ class _TypedDeleteDialogState extends State<_TypedDeleteDialog> {
                   children: [
                 Text(widget.explanation),
                 const SizedBox(height: 16),
-                Text(
-                    'Type ${widget.identifier} to confirm. This cannot be undone.'),
+                for (final point in widget.bulletPoints) _bullet(Text(point)),
+                _bullet(const Text('This cannot be undone.')),
+                _bullet(Text.rich(TextSpan(children: [
+                  const TextSpan(text: 'Type '),
+                  TextSpan(
+                      text: widget.identifier,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontWeight: FontWeight.bold,
+                      )),
+                  const TextSpan(text: ' to confirm.'),
+                ]))),
                 const SizedBox(height: 8),
                 TextField(
                     enabled: !_busy,
@@ -87,7 +110,11 @@ class _TypedDeleteDialogState extends State<_TypedDeleteDialog> {
                           if (mounted) {
                             setState(() {
                               _busy = false;
-                              _error = error is BikeException ? error.message : error is StateError ? error.message : 'Unable to confirm deletion. Check your connection and retry. If details changed, cancel and reopen this screen.';
+                              _error = error is BikeException
+                                  ? error.message
+                                  : error is StateError
+                                      ? error.message
+                                      : 'Unable to confirm deletion. Check your connection and retry. If details changed, cancel and reopen this screen.';
                             });
                           }
                         }

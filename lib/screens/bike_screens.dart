@@ -63,7 +63,11 @@ Future<bool> confirmBikeDeletion(
       title: 'Delete bike $id?',
       identifier: id,
       explanation:
-          'This bike will be permanently deleted and removed from all linked clients. Payment and message history will be kept.',
+          'This bike will be permanently deleted.',
+      bulletPoints: const [
+        'The bike will be removed from all linked clients.',
+        'Payment and message history will be kept.',
+      ],
       onDelete: () => service.deleteBike(id, expectedBike: bike));
 }
 

@@ -293,7 +293,13 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
         title: 'Delete client?',
         identifier: client.username,
         explanation:
-            'The account will be permanently removed. Uploaded documents and push registrations will be cleaned up on the server. An assigned bike will become Unavailable for inspection. Payment and message history will remain. This username cannot be reused.',
+            'The account will be permanently removed.',
+        bulletPoints: const [
+          'Uploaded documents and push registrations will be cleaned up on the server.',
+          'An assigned bike will become Unavailable for inspection.',
+          'Payment and message history will remain.',
+          'This username cannot be reused.',
+        ],
         onDelete: () => _firestore.deleteClient(client.id,
             expectedUsername: client.username,
             expectedBikeNumber: client.bikeNumber));
@@ -350,10 +356,6 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
             onToggleBlock: _busy ? null : _toggleBlock,
             onSendNotification: _showSendNotificationDialog,
           ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(onPressed: _busy ? null : _toggleInactive,
-            icon: Icon(client.status == ClientStatus.inactive ? Icons.person_add_alt : Icons.person_off_outlined),
-            label: Text(client.status == ClientStatus.inactive ? 'Reactivate' : 'Make Inactive')),
           const SizedBox(height: 20),
           Text('Client Information',
               style: Theme.of(context).textTheme.titleMedium),
@@ -523,12 +525,28 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
           _DocumentRow(
               label: 'Domicile / Proof of Address', url: client.domicileUrl),
           const SizedBox(height: 32),
-          OutlinedButton.icon(
-              onPressed: _busy ? null : _deleteClient,
-              style: OutlinedButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.error),
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('Delete Client')),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _busy ? null : _toggleInactive,
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                  child: Text(client.status == ClientStatus.inactive ? 'Reactivate' : 'Inactive'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _busy ? null : _deleteClient,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                  ),
+                  child: const Text('Delete Client'),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
