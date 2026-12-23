@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import '../common/rental_design.dart';
 
 class LoginHero extends StatelessWidget {
-  const LoginHero({super.key});
+  final double compactness;
+  const LoginHero({super.key, this.compactness = 1});
 
   @override
   Widget build(BuildContext context) {
@@ -16,9 +17,12 @@ class LoginHero extends StatelessWidget {
           children: [
             const Positioned.fill(child: CustomPaint(painter: _RoadLines())),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              padding: EdgeInsets.symmetric(
+                horizontal: 24 * compactness,
+                vertical: 20 * compactness,
+              ),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 222),
+                constraints: BoxConstraints(minHeight: 222 * compactness),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -39,7 +43,7 @@ class LoginHero extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 22),
+                    SizedBox(height: 22 * compactness),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 18,

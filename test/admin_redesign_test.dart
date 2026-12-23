@@ -567,21 +567,24 @@ void main() {
     },
   );
   testWidgets(
-    'Compact login hero preserves large text and keyboard-safe scrolling',
+    'Responsive login hero compacts small windows and preserves keyboard-safe scrolling',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetViewInsets);
+      addTearDown(tester.view.resetPadding);
+      tester.view.padding = const FakeViewPadding(top: 24);
       for (final (width, height, scale) in [
         (390.0, 844.0, 1.0),
+        (390.0, 480.0, 1.0),
         (320.0, 640.0, 1.0),
-        (320.0, 640.0, 1.6),
+        (320.0, 480.0, 1.6),
       ]) {
         tester.view.physicalSize = Size(width, height);
         await tester.pumpWidget(
           ProviderScope(
-            key: ValueKey((width, scale)),
+            key: ValueKey((width, height, scale)),
             overrides: [
               sessionRepositoryProvider.overrideWithValue(_Session()),
             ],
@@ -598,23 +601,43 @@ void main() {
         );
         await tester.pumpAndSettle();
         final hero = find.byType(LoginHero);
-        if (scale == 1) expect(tester.getSize(hero).height, 262);
+        final compactness = tester.widget<LoginHero>(hero).compactness;
+        if (height == 844) {
+          expect(compactness, 1);
+          expect(tester.getSize(hero).height, 262);
+        } else {
+          expect(compactness, lessThan(1));
+          if (scale == 1) expect(tester.getSize(hero).height, lessThan(262));
+        }
+        expect(tester.getRect(hero).top, closeTo(24 + 20 * compactness, 1));
         expect(
           tester
               .getRect(find.text('Manage your fleet with confidence.'))
               .bottom,
-          lessThanOrEqualTo(tester.getRect(hero).bottom - 20),
+          lessThanOrEqualTo(
+            tester.getRect(hero).bottom - 20 * compactness + 0.1,
+          ),
         );
         expect(
           tester.getRect(find.byType(CycleAdminLogo)).top,
-          greaterThanOrEqualTo(tester.getRect(hero).top + 20),
+          greaterThanOrEqualTo(
+            tester.getRect(hero).top + 20 * compactness - 0.1,
+          ),
         );
-        tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+        final expectedKeyboardInset = height < 600 ? 180.0 : 260.0;
+        tester.view.viewInsets = FakeViewPadding(bottom: expectedKeyboardInset);
         await tester.pumpAndSettle();
+        expect(
+          tester.widget<LoginHero>(hero).compactness,
+          closeTo(compactness, 0.01),
+        );
         final footer = find.byType(DeveloperCredit);
         await tester.ensureVisible(footer);
         await tester.pumpAndSettle();
-        expect(tester.getRect(footer).bottom, lessThanOrEqualTo(height - 260));
+        expect(
+          tester.getRect(footer).bottom,
+          lessThanOrEqualTo(height - expectedKeyboardInset + 0.1),
+        );
         expect(tester.takeException(), isNull);
         tester.view.resetViewInsets();
         await tester.pumpAndSettle();
@@ -630,7 +653,11 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetViewInsets);
       addTearDown(tester.view.resetPadding);
-      for (final (width, height) in [(390.0, 844.0), (320.0, 640.0)]) {
+      for (final (width, height) in [
+        (390.0, 844.0),
+        (320.0, 640.0),
+        (700.0, 950.0),
+      ]) {
         tester.view.physicalSize = Size(width, height);
         tester.view.padding = const FakeViewPadding(bottom: 24);
         Uri? launched;
@@ -689,8 +716,8 @@ void main() {
           greaterThan(tester.getRect(find.text('Login')).bottom),
         );
         expect(tester.getRect(developer).bottom, lessThan(height - 24));
-        if (width == 390) {
-          expect(tester.getRect(developer).bottom, greaterThan(height - 80));
+        if (height >= 844) {
+          expect(tester.getRect(credit).bottom, closeTo(height - 24 - 24, 1));
         }
         await tester.tap(developer);
         await tester.pumpAndSettle();
