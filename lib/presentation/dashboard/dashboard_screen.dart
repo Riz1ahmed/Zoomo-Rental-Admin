@@ -57,6 +57,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBody: widget.showNavigation,
       appBar: RentalHeader(
         title: 'Dashboard',
         subtitle: 'Cycle Admin',
@@ -98,9 +99,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           }
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            padding: adminNavigationListPadding(
+              context,
+              const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            ),
             children: [
               GridView.count(
+                padding: EdgeInsets.zero,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 crossAxisCount: 2,

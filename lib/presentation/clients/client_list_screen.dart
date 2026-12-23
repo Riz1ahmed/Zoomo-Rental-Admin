@@ -41,6 +41,7 @@ class _ClientListScreenState extends ConsumerState<ClientListScreen> {
     final filters = ref.watch(_provider);
     final snapshot = ref.watch(clientListRowsProvider(_args));
     return Scaffold(
+      extendBody: widget.showNavigation,
       appBar: RentalHeader(
         title: filters.filter.label,
         subtitle: snapshot.hasValue
@@ -133,7 +134,10 @@ class _ClientListScreenState extends ConsumerState<ClientListScreen> {
                   );
                 }
                 return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  padding: adminNavigationListPadding(
+                    context,
+                    const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  ),
                   itemCount: clients.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {

@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'widgets/admin_bottom_safe_area.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ebike_admin/core/di/dependencies.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
@@ -48,6 +52,7 @@ class AdminShellNotifier extends Notifier<AdminShellState> {
 /// Owns one persistent bottom bar; tab changes replace only its body.
 /// Detail/editor routes still use the root Navigator and normal transitions.
 class AdminShell extends ConsumerStatefulWidget {
+  static const routeName = '/admin-shell';
   final AdminRepository? firestore;
   final AdminTab initialTab;
   const AdminShell({
@@ -94,17 +99,31 @@ class _AdminShellState extends ConsumerState<AdminShell> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && state.fromDashboard) notifier.backToDashboard();
       },
-      child: Scaffold(
-        backgroundColor: RentalDesign.background,
-        body: SlidingTabBody(
-          index: state.tab.index,
-          pageIdentity: (state.tab, state.clientFilter),
-          page: page,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.dark,
+          statusBarBrightness: Brightness.light,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarContrastEnforced: false,
+          systemNavigationBarIconBrightness: Brightness.dark,
         ),
-        bottomNavigationBar: AdminNavigation(
-          repository: _repository,
-          selected: state.tab,
-          onSelected: notifier.select,
+        child: Scaffold(
+          // The card itself is opaque, but scrolling content should remain
+          // visible through its outer margins and rounded corners.
+          extendBody: true,
+          backgroundColor: RentalDesign.background,
+          body: SlidingTabBody(
+            index: state.tab.index,
+            pageIdentity: (state.tab, state.clientFilter),
+            page: page,
+          ),
+          bottomNavigationBar: AdminNavigation(
+            repository: _repository,
+            selected: state.tab,
+            onSelected: notifier.select,
+            extendIntoSystemArea: AdminBottomSafeArea.extendsBottomOf(context),
+          ),
         ),
       ),
     );

@@ -1,3 +1,6 @@
+import 'package:ebike_admin/presentation/common/rental_design.dart';
+import 'package:ebike_admin/domain/entities/payment_record.dart';
+import 'package:ebike_admin/presentation/common/widgets/rental_surface.dart';
 import 'package:ebike_admin/main.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:ebike_admin/presentation/auth/developer_credit.dart';
@@ -42,7 +45,8 @@ class _BikeRepository implements BikeRepository {
 
 class _Repository implements AdminRepository {
   @override
-  final bikes = _BikeRepository();
+  final _BikeRepository bikes;
+  _Repository([_BikeRepository? bikes]) : bikes = bikes ?? _BikeRepository();
   @override
   Future<PaymentHistoryPage> loadPaymentHistory({
     String? clientId,
@@ -94,6 +98,65 @@ class _Repository implements AdminRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _FloatingBikeRepository extends _BikeRepository {
+  @override
+  Stream<List<Bike>> watchBikes() => Stream.value([
+    for (var i = 0; i < 16; i++)
+      Bike(
+        id: 'TEST-BIKE-${i.toString().padLeft(2, '0')}',
+        color: 'black',
+        mainBatteryId: '',
+        status: BikeStatus.available,
+      ),
+  ]);
+}
+
+class _FloatingRepository extends _Repository {
+  _FloatingRepository() : super(_FloatingBikeRepository());
+  @override
+  Stream<List<ClientModel>> watchClients() => Stream.value([
+    for (var i = 0; i < 16; i++)
+      ClientModel(
+        id: 'demo-$i',
+        username: 'demo$i',
+        fullName: 'Demo rider ${i.toString().padLeft(2, '0')}',
+        status: ClientStatus.active,
+      ),
+  ]);
+  @override
+  Stream<List<ClientNotification>> watchRecentNotifications(
+    List<String> ids, {
+    int limit = 5,
+  }) => Stream.value([
+    for (var i = 0; i < 5; i++)
+      ClientNotification(
+        id: 'note-$i',
+        clientId: 'demo-$i',
+        title: 'Demo notice $i',
+        message: 'A sample message for this rider.',
+      ),
+  ]);
+  @override
+  Future<PaymentHistoryPage> loadPaymentHistory({
+    String? clientId,
+    String? billingMonth,
+    PageCursor? cursor,
+    int limit = 30,
+  }) async => PaymentHistoryPage(
+    records: [
+      for (var i = 0; i < 16; i++)
+        PaymentRecord(
+          id: 'payment-${i.toString().padLeft(2, '0')}',
+          clientId: 'demo-$i',
+          username: 'demo$i',
+          clientName: 'Demo payment ${i.toString().padLeft(2, '0')}',
+          amount: '100',
+          billingMonth: '2027-01',
+        ),
+    ],
+  );
+}
+
 class _StatusListRepository extends _Repository {
   @override
   Stream<List<ClientModel>> watchClients() => Stream.value([
@@ -132,6 +195,30 @@ class _Session implements SessionRepository {
   Future<void> rememberUsername(String username) async {
     lastUsername = username;
   }
+}
+
+Finder floatingNavigationCard() => find.descendant(
+  of: find.byType(AdminNavigation),
+  matching: find.byWidgetPredicate(
+    (w) =>
+        w is Container &&
+        w.decoration is BoxDecoration &&
+        (w.decoration! as BoxDecoration).color == RentalDesign.surface &&
+        (w.decoration! as BoxDecoration).borderRadius ==
+            BorderRadius.circular(22),
+  ),
+);
+
+// A subtle neutral shadow darkens underlying white card pixels without
+// replacing their color with the tinted page background.
+void expectWhiteContentThroughShadow(int pixel) {
+  final red = (pixel >> 24) & 255;
+  final green = (pixel >> 16) & 255;
+  final blue = (pixel >> 8) & 255;
+  expect(red, inInclusiveRange(234, 255));
+  expect(green, red);
+  expect(blue, red);
+  expect(pixel & 255, 255);
 }
 
 Future<void> snapshot(
@@ -308,6 +395,296 @@ void main() {
       await tester.pumpAndSettle();
       expect(session.isLoggedIn, false);
       expect(find.byType(LoginScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Floating navigation reveals scrolling content in outer gaps and each tab can reach its last item',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 720);
+      tester.view.systemGestureInsets = const FakeViewPadding(bottom: 32);
+      addTearDown(tester.view.reset);
+      final boundary = GlobalKey();
+      await tester.pumpWidget(
+        ProviderScope(
+          child: RepaintBoundary(
+            key: boundary,
+            child: MaterialApp(
+              theme: buildAppTheme(),
+              builder: (_, child) => AdminBottomSafeArea(child: child!),
+              home: AdminShell(firestore: _FloatingRepository()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final nav = find.byType(AdminNavigation);
+      final navRect = tester.getRect(nav);
+      expect(navRect.bottom, 688);
+      final route = tester.element(nav);
+      final tabCases = [
+        ('Home', 'Demo notice 4', 12.0),
+        ('Riders', 'Demo rider 15', 12.0),
+        ('Bikes', 'TEST-BIKE-15', 16.0),
+        ('Payments', 'Demo payment 00', 16.0),
+      ];
+      for (final (tab, lastLabel, baseBottom) in tabCases) {
+        await tester.tap(find.descendant(of: nav, matching: find.text(tab)));
+        await tester.pumpAndSettle();
+        expect(identical(tester.element(nav), route), isTrue);
+        expect(tester.getRect(nav), navRect);
+        final list = find.byType(ListView).first;
+        expect(tester.getRect(list).bottom, closeTo(navRect.bottom, 0.1));
+        final listPadding =
+            tester.widget<ListView>(list).padding! as EdgeInsets;
+        expect(listPadding.bottom, closeTo(navRect.height + baseBottom, 0.1));
+        final scroll = find
+            .descendant(of: list, matching: find.byType(Scrollable))
+            .first;
+        final position = tester.state<ScrollableState>(scroll).position;
+        expect(position.maxScrollExtent, greaterThan(0));
+        // Propagate drags from an outer margin, not through the card itself.
+        await tester.dragFrom(
+          Offset(10, navRect.center.dy),
+          const Offset(0, -90),
+        );
+        await tester.pumpAndSettle();
+        expect(position.pixels, greaterThan(0));
+        if (tab == 'Bikes') {
+          // Bike content reaches x=16 while the nav starts at x=20. Sample a
+          // card's white side edge showing through the gap, next to the green-grey backdrop.
+          Rect? visibleCard;
+          for (var attempt = 0; attempt < 4 && visibleCard == null; attempt++) {
+            for (final element in find.byType(RentalSurface).evaluate()) {
+              final rect = tester.getRect(
+                find.byElementPredicate((e) => identical(e, element)),
+              );
+              if (rect.center.dy > navRect.top + 7 &&
+                  rect.center.dy < navRect.bottom - 9) {
+                visibleCard = rect;
+                break;
+              }
+            }
+            if (visibleCard == null) {
+              position.jumpTo(
+                (position.pixels + 12).clamp(0, position.maxScrollExtent),
+              );
+              await tester.pumpAndSettle();
+            }
+          }
+          expect(visibleCard, isNotNull);
+          await tester.runAsync(() async {
+            final render =
+                boundary.currentContext!.findRenderObject()
+                    as RenderRepaintBoundary;
+            final image = await render.toImage(pixelRatio: 1);
+            final bytes = (await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            ))!;
+            int pixel(int x, int y) =>
+                bytes.getUint32((y * image.width + x) * 4);
+            final y = visibleCard!.center.dy.round();
+            expectWhiteContentThroughShadow(pixel(18, y));
+            expect(
+              pixel(2, y),
+              0xF4F5F1FF,
+              reason: 'outer background remains unchanged',
+            );
+            image.dispose();
+          });
+          await snapshot(tester, boundary, 'floating-nav-under-bike-content');
+        }
+        // Lazy lists may adjust the scroll extent after building the final rows.
+        for (var attempt = 0; attempt < 4; attempt++) {
+          position.jumpTo(position.maxScrollExtent);
+          await tester.pumpAndSettle();
+        }
+        final last = find.text(lastLabel);
+        expect(last, findsOneWidget);
+        expect(tester.getRect(last).bottom, lessThan(navRect.top));
+        expect(last.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'Floating tab card uses equal outer gaps without reserving hidden system gestures',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 720);
+      // Actual S23 reports no visible bar and a 32dp mandatory gesture inset.
+      tester.view.systemGestureInsets = const FakeViewPadding(bottom: 32);
+      addTearDown(tester.view.reset);
+      final boundary = GlobalKey();
+      final session = _Session()..adminUsername = 'admin';
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionRepositoryProvider.overrideWithValue(session),
+            adminRepositoryProvider.overrideWithValue(_FloatingRepository()),
+          ],
+          child: RepaintBoundary(key: boundary, child: const AdminApp()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final nav = find.byType(AdminNavigation);
+      final card = floatingNavigationCard();
+      final decoration =
+          tester.widget<Container>(card).decoration! as BoxDecoration;
+      expect(decoration.color, RentalDesign.surface);
+      expect(decoration.borderRadius, BorderRadius.circular(22));
+      expect(decoration.boxShadow, const [
+        BoxShadow(
+          color: Color(0x14000000),
+          blurRadius: 10,
+          offset: Offset(0, 3),
+        ),
+      ]);
+      final safeArea = find.byType(AdminBottomSafeArea);
+      expect(
+        tester.widget<AdminBottomSafeArea>(safeArea).extendShellBody,
+        isTrue,
+      );
+      expect(tester.getRect(nav).bottom, 720);
+      expect(tester.getRect(card).left, 20);
+      expect(390 - tester.getRect(card).right, 20);
+      expect(720 - tester.getRect(card).bottom, 20);
+      // The card retains a usable target above the mandatory gesture region.
+      final bikesTarget = find.descendant(
+        of: nav,
+        matching: find.text('Bikes'),
+      );
+      expect(tester.getSize(card).height, greaterThan(52));
+      await tester.tapAt(
+        Offset(tester.getCenter(bikesTarget).dx, tester.getRect(card).top + 12),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<AdminNavigation>(nav).selected, AdminTab.bikes);
+      final list = find.byType(ListView).first;
+      expect(tester.getRect(list).bottom, 720);
+      final listPadding = tester.widget<ListView>(list).padding! as EdgeInsets;
+      expect(listPadding.bottom, closeTo(tester.getSize(nav).height + 16, 0.1));
+      final scroll = find
+          .descendant(of: list, matching: find.byType(Scrollable))
+          .first;
+      final position = tester.state<ScrollableState>(scroll).position;
+      final beforeDrag = position.pixels;
+      await tester.dragFrom(const Offset(10, 704), const Offset(0, -100));
+      await tester.pumpAndSettle();
+      expect(
+        position.pixels,
+        greaterThan(beforeDrag),
+        reason: 'a hidden bar has no app gesture blocker across the margin',
+      );
+      await tester.dragFrom(
+        Offset(10, tester.getRect(card).center.dy),
+        const Offset(0, -90),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        position.pixels,
+        greaterThan(beforeDrag),
+        reason: 'safe side margin still scrolls',
+      );
+      Rect? underlay;
+      for (var attempt = 0; attempt < 12 && underlay == null; attempt++) {
+        for (final element in find.byType(RentalSurface).evaluate()) {
+          final rect = tester.getRect(
+            find.byElementPredicate((e) => identical(e, element)),
+          );
+          if (rect.center.dy > 691 && rect.center.dy < 717) {
+            underlay = rect;
+            break;
+          }
+        }
+        if (underlay == null) {
+          position.jumpTo(
+            (position.pixels + 9).clamp(0, position.maxScrollExtent),
+          );
+          await tester.pumpAndSettle();
+        }
+      }
+      expect(underlay, isNotNull);
+      await tester.runAsync(() async {
+        final render =
+            boundary.currentContext!.findRenderObject()
+                as RenderRepaintBoundary;
+        final image = await render.toImage(pixelRatio: 1);
+        final bytes = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        final y = underlay!.center.dy.round();
+        int pixel(int x) => bytes.getUint32((y * image.width + x) * 4);
+        expectWhiteContentThroughShadow(pixel(18));
+        expect(
+          pixel(2),
+          0xF4F5F1FF,
+          reason: 'outer background stays unchanged',
+        );
+        image.dispose();
+      });
+      await snapshot(
+        tester,
+        boundary,
+        'floating-nav-under-system-gesture-strip',
+      );
+      // The last item clears the bar with equal decorative margins.
+      for (var i = 0; i < 4; i++) {
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('TEST-BIKE-15').hitTestable(), findsOneWidget);
+      expect(
+        tester.getRect(find.text('TEST-BIKE-15')).bottom,
+        lessThan(tester.getRect(card).top),
+      );
+      // The visible navigation bar, if present, is still honored.
+      tester.view.padding = const FakeViewPadding(bottom: 48);
+      tester.view.viewPadding = tester.view.padding;
+      await tester.pumpAndSettle();
+      expect(tester.getRect(nav).bottom, 720);
+      expect(tester.getRect(card).left, 20);
+      expect(390 - tester.getRect(card).right, 20);
+      expect(720 - 48 - tester.getRect(card).bottom, 20);
+      expect(tester.getRect(list).bottom, 720);
+      position.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.dragFrom(const Offset(10, 704), const Offset(0, -100));
+      await tester.pumpAndSettle();
+      expect(
+        position.pixels,
+        0,
+        reason: 'actual visible platform inset blocks app touches',
+      );
+      for (var i = 0; i < 4; i++) {
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+      }
+      final last = find.text('TEST-BIKE-15');
+      expect(last.hitTestable(), findsOneWidget);
+      expect(tester.getRect(last).bottom, lessThan(tester.getRect(card).top));
+      // Detail/editor routes preserve their previously protected viewport, then
+      // the returning shell edge policy is restored.
+      await tester.tap(find.byTooltip('Add Bike'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AddBikeScreen), findsOneWidget);
+      expect(
+        tester.widget<AdminBottomSafeArea>(safeArea).extendShellBody,
+        isFalse,
+      );
+      expect(tester.getRect(find.byType(Scaffold).last).bottom, 720 - 48);
+      Navigator.of(tester.element(find.byType(AddBikeScreen))).pop();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<AdminBottomSafeArea>(safeArea).extendShellBody,
+        isTrue,
+      );
+      expect(tester.getRect(card).left, 20);
+      expect(390 - tester.getRect(card).right, 20);
+      expect(720 - 48 - tester.getRect(card).bottom, 20);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -810,7 +1187,11 @@ void main() {
       );
       final nav = find.byType(AdminNavigation);
       expect(nav, findsOneWidget);
-      expect(tester.getRect(nav).bottom, closeTo((2340 - 84) / dpr, 0.1));
+      expect(tester.getRect(nav).bottom, closeTo(2340 / dpr, 0.1));
+      final navCard = tester.getRect(floatingNavigationCard());
+      expect(navCard.left, closeTo(20, 0.1));
+      expect(1080 / dpr - navCard.right, closeTo(20, 0.1));
+      expect(2340 / dpr - navCard.bottom, closeTo(20, 0.1));
       await tester.tap(find.text('Log out'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log out').last);

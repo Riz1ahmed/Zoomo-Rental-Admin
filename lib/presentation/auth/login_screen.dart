@@ -40,9 +40,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (await ref.read(_provider.notifier).login(username, password) &&
         mounted) {
       ref.invalidate(adminGestureProtectionProvider);
-      Navigator.of(
-        context,
-      ).pushReplacement(MaterialPageRoute(builder: (_) => const AdminShell()));
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          settings: const RouteSettings(name: AdminShell.routeName),
+          builder: (_) => const AdminShell(),
+        ),
+      );
     }
   }
 

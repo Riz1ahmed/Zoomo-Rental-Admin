@@ -62,6 +62,7 @@ class _PaymentHistoryScreenState extends ConsumerState<PaymentHistoryScreen> {
   Widget build(BuildContext context) {
     ref.watch(_filter);
     return Scaffold(
+      extendBody: widget.showNavigation,
       backgroundColor: AppColors.background,
       appBar: RentalHeader(
         title: 'Payment History',
@@ -285,7 +286,10 @@ class _PaymentHistoryListState extends ConsumerState<_PaymentHistoryList> {
       onRefresh: _refresh,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        padding: adminNavigationListPadding(
+          context,
+          const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        ),
         itemCount: view.records.length + 1,
         itemBuilder: (context, index) {
           if (index == view.records.length) return _footer(view.footer);

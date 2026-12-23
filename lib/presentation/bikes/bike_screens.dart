@@ -105,6 +105,7 @@ class _BikesScreenState extends ConsumerState<BikesScreen> {
   Widget build(BuildContext context) {
     final view = ref.watch(bikeListViewProvider(_args));
     return Scaffold(
+      extendBody: view.showActions && widget.showNavigation,
       backgroundColor: RentalDesign.background,
       appBar: RentalHeader(
         title: view.title,
@@ -214,7 +215,10 @@ class _BikesScreenState extends ConsumerState<BikesScreen> {
                   return Center(child: Text(view.emptyMessage));
                 }
                 return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  padding: adminNavigationListPadding(
+                    context,
+                    const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  ),
                   itemCount: bikes.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
