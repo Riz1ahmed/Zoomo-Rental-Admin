@@ -59,7 +59,7 @@ void main() {
     expect(active.showToggleBlock, true);
     expect(active.blockLabel, 'Block');
     expect(active.paymentDateLabel, '31 Jan 2027');
-    expect(active.documents.first.status, 'Uploaded by client');
+    expect(active.documents.first.status, 'Uploaded by rider');
     expect(active.documents[1].status, 'Not uploaded yet');
     expect(active.documents[1].canOpen, false);
     expect(
@@ -77,7 +77,7 @@ void main() {
     );
     expect(pending.showConfirm, true);
     expect(pending.statusLabel, 'Needs confirmation');
-    expect(pending.approvalBannerMessage, contains('Client submitted'));
+    expect(pending.approvalBannerMessage, contains('Rider submitted'));
     expect(pending.showToggleBlock, false);
     final inactive = ClientDetailView(
       _client(status: ClientStatus.inactive),

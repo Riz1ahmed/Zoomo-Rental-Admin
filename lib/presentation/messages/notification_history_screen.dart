@@ -48,7 +48,7 @@ class _NotificationHistoryScreenState
         builder: (context, ref, _) {
           final snapshot = ref.watch(clientsProvider(_firestore));
           if (snapshot.hasError) {
-            return const Center(child: Text('Unable to load clients.'));
+            return const Center(child: Text('Unable to load riders.'));
           }
           if (!snapshot.hasValue) {
             return const Center(child: CircularProgressIndicator());
@@ -69,7 +69,7 @@ class _NotificationHistoryScreenState
                     const Padding(
                       padding: EdgeInsets.only(left: 3, bottom: 6),
                       child: Text(
-                        'Filter by client',
+                        'Filter by rider',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           color: AppColors.textSecondary,
@@ -101,7 +101,7 @@ class _NotificationHistoryScreenState
                       items: [
                         const DropdownMenuItem(
                           value: '',
-                          child: Text('All Clients'),
+                          child: Text('All Riders'),
                         ),
                         for (final client in view.clients)
                           DropdownMenuItem(

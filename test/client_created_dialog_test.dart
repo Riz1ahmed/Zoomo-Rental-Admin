@@ -9,7 +9,7 @@ void main() {
       message,
       startsWith('Username: testclient\nPassword: test-password'),
     );
-    expect(message, contains('Cycle Rental Customer app'));
+    expect(message, contains('Cycle Rider app'));
     expect(message, contains('tap Submit'));
     expect(message, contains('Wait for admin approval'));
   });

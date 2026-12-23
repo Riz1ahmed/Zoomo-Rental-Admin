@@ -1,3 +1,4 @@
+import 'package:ebike_admin/presentation/common/widgets/cycle_admin_logo.dart';
 import 'package:flutter/material.dart';
 
 import '../common/rental_design.dart';
@@ -21,42 +22,20 @@ class LoginHero extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    const Row(
                       children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: RentalDesign.lime,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: const Icon(
-                            Icons.pedal_bike,
-                            size: 32,
-                            color: RentalDesign.ink,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'ZOOMO',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                              ),
+                        CycleAdminLogo(size: 32),
+                        SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            'Cycle Admin',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
                             ),
-                            Text(
-                              'RENTAL',
-                              style: TextStyle(
-                                color: RentalDesign.lime,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ],
                     ),

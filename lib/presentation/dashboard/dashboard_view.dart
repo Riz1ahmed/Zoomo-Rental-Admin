@@ -42,7 +42,7 @@ class DashboardSummaryView {
       archive,
     ) = switch (filter) {
       ClientFilter.all => (
-        'Total Clients',
+        'Total Riders',
         'View all',
         Colors.white,
         RentalDesign.ink,
@@ -52,7 +52,7 @@ class DashboardSummaryView {
       ),
       ClientFilter.active => (
         'Active',
-        'Active clients',
+        'Active riders',
         RentalDesign.ink,
         RentalDesign.lime,
         RentalDesign.ink,
@@ -70,7 +70,7 @@ class DashboardSummaryView {
       ),
       ClientFilter.blocked => (
         'Blocked',
-        'Blocked clients',
+        'Blocked riders',
         AppColors.danger,
         RentalDesign.surface,
         RentalDesign.muted,
@@ -78,7 +78,7 @@ class DashboardSummaryView {
         false,
       ),
       ClientFilter.inactive => (
-        'Inactive clients',
+        'Inactive riders',
         'View archived accounts',
         RentalDesign.muted,
         RentalDesign.surface,

@@ -6,7 +6,7 @@ import '../admin_shell.dart';
 
 enum AdminTab {
   home('Home', Icons.home_outlined),
-  clients('Clients', Icons.people_outline_rounded),
+  clients('Riders', Icons.people_outline_rounded),
   bikes('Bikes', Icons.pedal_bike_outlined),
   payments('Payments', Icons.account_balance_wallet_outlined);
 

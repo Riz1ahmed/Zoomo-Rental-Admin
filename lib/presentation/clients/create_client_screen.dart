@@ -54,7 +54,7 @@ class _CreateClientScreenState extends ConsumerState<CreateClientScreen> {
           children: [
             Icon(Icons.check_circle, color: RentalDesign.lime),
             SizedBox(width: 10),
-            Expanded(child: Text('Client created successfully')),
+            Expanded(child: Text('Rider created successfully')),
           ],
         ),
         backgroundColor: RentalDesign.ink,
@@ -74,7 +74,7 @@ class _CreateClientScreenState extends ConsumerState<CreateClientScreen> {
             () => SharePlus.instance.share(
               ShareParams(
                 text: details.shareMessage,
-                subject: 'Zoomo Rental Login Details',
+                subject: 'Cycle Rider Login Details',
                 sharePositionOrigin: origin,
               ),
             ),
@@ -98,7 +98,7 @@ class _CreateClientScreenState extends ConsumerState<CreateClientScreen> {
     final created = state.created;
     return Scaffold(
       appBar: const RentalHeader(
-        title: 'Create client',
+        title: 'Create rider',
         subtitle: 'Add a new rental account',
         showBack: true,
       ),
@@ -119,7 +119,7 @@ class _CreateClientScreenState extends ConsumerState<CreateClientScreen> {
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Share with the client after creating their account.',
+                    'Share with the rider after creating their account.',
                     style: TextStyle(color: RentalDesign.muted, fontSize: 13),
                   ),
                   const SizedBox(height: 18),
@@ -203,7 +203,7 @@ class _CreateClientScreenState extends ConsumerState<CreateClientScreen> {
                                           strokeWidth: 2,
                                         ),
                                       )
-                                    : const Text('Create client'),
+                                    : const Text('Create rider'),
                               )
                             : Builder(
                                 builder: (buttonContext) => ElevatedButton.icon(

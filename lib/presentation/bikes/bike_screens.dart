@@ -56,7 +56,7 @@ Future<bool> confirmBikeDeletion(
     identifier: view.id,
     explanation: 'This bike will be permanently deleted.',
     bulletPoints: const [
-      'The bike will be removed from all linked clients.',
+      'The bike will be removed from all linked riders.',
       'Payment and message history will be kept.',
     ],
     onDelete: bikeDeletionAction(service, bike),
@@ -424,7 +424,7 @@ class _BikeDetailScreenState extends ConsumerState<BikeDetailScreen> {
             child: Padding(
               padding: EdgeInsets.all(24),
               child: Text(
-                'Bike details not added yet. You can assign a new bike from the client screen.',
+                'Bike details not added yet. You can assign a new bike from the rider screen.',
               ),
             ),
           );
@@ -490,7 +490,7 @@ class _BikeDetailScreenState extends ConsumerState<BikeDetailScreen> {
             if (bike.showAssignedClients) ...[
               const SizedBox(height: 16),
               Text(
-                'Assigned Client',
+                'Assigned Rider',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               Consumer(
@@ -499,13 +499,13 @@ class _BikeDetailScreenState extends ConsumerState<BikeDetailScreen> {
                     bikeClientRowsProvider((_bikeRepository, widget.bikeId)),
                   );
                   if (clients.hasError) {
-                    return const Text('Unable to load assigned client.');
+                    return const Text('Unable to load assigned rider.');
                   }
                   if (!clients.hasValue) {
                     return const Center(child: CircularProgressIndicator());
                   }
                   if (clients.value!.isEmpty) {
-                    return const Text('No linked client found.');
+                    return const Text('No linked rider found.');
                   }
                   return Column(
                     children: [
@@ -678,7 +678,7 @@ class _BikeEditorScreenState extends ConsumerState<BikeEditorScreen> {
                   contentPadding: EdgeInsets.zero,
                   title: Text('Status: Rented'),
                   subtitle: Text(
-                    'Change or return this bike from the client screen.',
+                    'Change or return this bike from the rider screen.',
                   ),
                 ),
               )
@@ -824,7 +824,7 @@ class _BikeChangeDialogState extends ConsumerState<_BikeChangeDialog> {
               ),
             ],
             const SizedBox(height: 12),
-            const Text('A message will be added to the client’s history.'),
+            const Text('A message will be added to the rider’s history.'),
             if (state.error != null)
               Text(state.error!, style: const TextStyle(color: Colors.red)),
           ],

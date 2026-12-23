@@ -148,7 +148,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
     _notifier.setSaving(true);
     final deleted = await showTypedDeleteDialog(
       context,
-      title: 'Delete client?',
+      title: 'Delete rider?',
       identifier: client.username,
       explanation: 'The account will be permanently removed.',
       bulletPoints: const [
@@ -162,7 +162,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
     if (!mounted) return;
     _notifier.setSaving(false);
     if (deleted) {
-      _feedback('Client deleted. Server cleanup will finish automatically.');
+      _feedback('Rider deleted. Server cleanup will finish automatically.');
       Navigator.pop(context);
     }
   }
@@ -200,11 +200,11 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
     final view = state.view;
     if (view == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Client Details')),
+        appBar: AppBar(title: const Text('Rider Details')),
         body: Center(
           child: TextButton(
             onPressed: _loadInitial,
-            child: const Text('Unable to load client. Retry'),
+            child: const Text('Unable to load rider. Retry'),
           ),
         ),
       );
@@ -345,7 +345,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                         const PopupMenuItem(
                           value: 'delete',
                           child: Text(
-                            'Delete client',
+                            'Delete rider',
                             style: TextStyle(color: Colors.red),
                           ),
                         ),
@@ -390,7 +390,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
             padding: _overviewCardPadding,
             children: [
               DetailHeading(
-                title: 'Client information',
+                title: 'Rider information',
                 action: 'Edit',
                 onPressed: state.busy
                     ? null

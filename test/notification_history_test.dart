@@ -140,7 +140,7 @@ void main() {
 
     await tester.tap(find.byType(DropdownButton<String>));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('All Clients').last);
+    await tester.tap(find.text('All Riders').last);
     await tester.pumpAndSettle();
     expect(find.text('alice notification 1'), findsOneWidget);
     expect(find.text('bob notification 1'), findsOneWidget);

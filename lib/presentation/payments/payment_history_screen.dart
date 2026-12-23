@@ -75,7 +75,7 @@ class _PaymentHistoryScreenState extends ConsumerState<PaymentHistoryScreen> {
         builder: (context, ref, _) {
           final snapshot = ref.watch(clientsProvider(_firestore));
           if (snapshot.hasError) {
-            return const Center(child: Text('Unable to load clients.'));
+            return const Center(child: Text('Unable to load riders.'));
           }
           if (!snapshot.hasValue) {
             return const Center(child: CircularProgressIndicator());
@@ -98,7 +98,7 @@ class _PaymentHistoryScreenState extends ConsumerState<PaymentHistoryScreen> {
                     const Padding(
                       padding: EdgeInsets.only(left: 3, bottom: 6),
                       child: Text(
-                        'Filter by client',
+                        'Filter by rider',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           color: AppColors.textSecondary,
@@ -130,7 +130,7 @@ class _PaymentHistoryScreenState extends ConsumerState<PaymentHistoryScreen> {
                       items: [
                         const DropdownMenuItem(
                           value: '',
-                          child: Text('All Clients'),
+                          child: Text('All Riders'),
                         ),
                         for (final client in view.clients)
                           DropdownMenuItem(
@@ -358,7 +358,7 @@ class _PaymentTile extends StatelessWidget {
                       style: usernameTextStyle,
                     ),
                   if (record.deletedClient)
-                    const Text('Deleted client', style: usernameTextStyle),
+                    const Text('Deleted rider', style: usernameTextStyle),
                   const SizedBox(height: 5),
                   Text(
                     record.subtitle,

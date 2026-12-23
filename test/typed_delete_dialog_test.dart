@@ -16,7 +16,7 @@ void main() {
                 builder: (context) => Scaffold(
                     body: TextButton(
                         onPressed: () => showTypedDeleteDialog(context,
-                                title: 'Delete client?',
+                                title: 'Delete rider?',
                                 identifier: 'alice',
                                 explanation: 'Permanent deletion',
                                 onDelete: () {

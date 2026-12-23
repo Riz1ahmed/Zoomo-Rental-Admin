@@ -20,7 +20,7 @@ class AdminApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
-      title: 'E-Bike Admin',
+      title: 'Cycle Admin',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       builder: (context, child) =>

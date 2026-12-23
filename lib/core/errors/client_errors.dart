@@ -1,6 +1,6 @@
 class DuplicateClientUsernameException implements Exception {
   @override
-  String toString() => 'A client with this username already exists.';
+  String toString() => 'A rider with this username already exists.';
 }
 
 class PaymentDateChangedException implements Exception {

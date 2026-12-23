@@ -85,7 +85,7 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
     if (initial) state = state.copyWith(loadStatus: const AsyncLoading());
     try {
       final result = await clients.getClient(args.$3);
-      if (result == null) throw StateError('Client account no longer exists.');
+      if (result == null) throw StateError('Rider account no longer exists.');
       if (ref.mounted) {
         state = state.copyWith(
           client: result,
@@ -128,7 +128,7 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
     try {
       final original = state.client!;
       if (!sameBatteries(original.batteries, reviewed)) {
-        throw StateError('Batteries changed. Reopen the client before saving.');
+        throw StateError('Batteries changed. Reopen the rider before saving.');
       }
       final updated = validateBatteries(draft);
       if (sameBatteries(reviewed, updated)) return 'No changes to save.';
@@ -204,7 +204,7 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
     state = state.copyWith(saveStatus: const AsyncLoading());
     bool confirmed = false;
     const success =
-        'Client confirmed — dashboard is now unlocked. Notification queued.';
+        'Rider confirmed — dashboard is now unlocked. Notification queued.';
     try {
       confirmed = await clients.confirmClient(state.client!);
       final updated = await load();
@@ -213,15 +213,15 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
       }
       return (
         client: updated,
-        message: confirmed ? success : 'Client information changed. Please review the latest information and confirm again.',
+        message: confirmed ? success : 'Rider information changed. Please review the latest information and confirm again.',
       );
     } catch (e, trace) {
       if (ref.mounted) state = state.copyWith(saveStatus: AsyncError(e, trace));
       return (
         client: null,
         message: confirmed
-            ? '$success Unable to refresh. Reopen the client to review.'
-            : 'Unable to confirm client: $e',
+            ? '$success Unable to refresh. Reopen the rider to review.'
+            : 'Unable to confirm rider: $e',
       );
     }
   }
@@ -249,8 +249,8 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
         client: null,
         message: committed
             ? (changed
-                  ? '$success Unable to refresh. Reopen the client to review.'
-                  : 'Account already has this status. Reopen the client to review.')
+                  ? '$success Unable to refresh. Reopen the rider to review.'
+                  : 'Account already has this status. Reopen the rider to review.')
             : e is StateError
             ? e.message
             : 'Unable to update status: $e',
@@ -294,7 +294,7 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
       await refreshBike();
       return null;
     } catch (_) {
-      return 'Unable to refresh bike. Please reopen the client.';
+      return 'Unable to refresh bike. Please reopen the rider.';
     }
   }
 
@@ -308,7 +308,7 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
     try {
       return changed && await refreshBike() ? 'Bike assignment updated' : null;
     } catch (e) {
-      return 'Please reopen the client to review the bike: $e';
+      return 'Please reopen the rider to review the bike: $e';
     } finally {
       if (ref.mounted) setSaving(false);
     }
@@ -316,13 +316,13 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
 
   String failBikeChange(Object error) {
     if (ref.mounted) setSaving(false);
-    return 'Please reopen the client to review the bike: $error';
+    return 'Please reopen the rider to review the bike: $error';
   }
 
   String? get inactiveValidation =>
       ClientUseCases.canToggleInactive(state.client!)
       ? null
-      : 'Return the assigned bike before making this client inactive.';
+      : 'Return the assigned bike before making this rider inactive.';
 
   Future<({ClientModel? client, String? message})> toggleInactive() async {
     if (state.busy) return (client: null, message: null);
@@ -347,11 +347,11 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
         client: null,
         message: committed
             ? (changed
-                  ? '$success Unable to refresh. Reopen the client to review.'
-                  : 'Account already has this status. Reopen the client to review.')
+                  ? '$success Unable to refresh. Reopen the rider to review.'
+                  : 'Account already has this status. Reopen the rider to review.')
             : e is StateError
             ? e.message
-            : 'Unable to update status. Reopen the client and try again.',
+            : 'Unable to update status. Reopen the rider and try again.',
       );
     }
   }

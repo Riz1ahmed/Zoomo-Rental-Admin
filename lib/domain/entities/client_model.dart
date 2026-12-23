@@ -14,7 +14,7 @@ enum ClientStatus {
 }
 
 enum ClientFilter {
-  all('All Clients'),
+  all('All Riders'),
   active('Active'),
   dueSoon('Payment Due Soon'),
   blocked('Blocked'),

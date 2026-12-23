@@ -1,3 +1,4 @@
+import 'package:ebike_admin/presentation/common/widgets/cycle_admin_logo.dart';
 import 'package:ebike_admin/presentation/common/widgets/admin_bottom_safe_area.dart';
 import 'package:ebike_admin/presentation/dashboard/dashboard_screen.dart';
 import 'package:ebike_admin/presentation/clients/client_list_screen.dart';
@@ -423,7 +424,7 @@ void main() {
       final element = tester.element(finder);
       final position = tester.getRect(finder);
       await tester.tap(
-        find.descendant(of: finder, matching: find.text('Clients')),
+        find.descendant(of: finder, matching: find.text('Riders')),
       );
       await tester.pump();
       expect(
@@ -468,7 +469,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Admin'), findsOneWidget);
-      expect(find.text('ZOOMO'), findsOneWidget);
+      expect(find.text('Cycle Admin'), findsOneWidget);
+      expect(find.byType(CycleAdminLogo), findsOneWidget);
       await snapshot(tester, boundary, '01-login');
       await tester.enterText(find.byType(TextField).at(0), 'admin');
       await tester.enterText(find.byType(TextField).at(1), 'test');
@@ -476,20 +478,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Dashboard'), findsOneWidget);
       expect(find.text('Payments'), findsOneWidget);
-      expect(find.text('Total Clients'), findsOneWidget);
+      expect(find.text('Total Riders'), findsOneWidget);
+      expect(find.text('Cycle Admin'), findsOneWidget);
+      expect(find.byType(CycleAdminLogo), findsOneWidget);
       await snapshot(tester, boundary, '02-dashboard');
-      await tester.tap(find.text('Clients'));
+      await tester.tap(find.text('Riders'));
       await tester.pumpAndSettle();
       expect(find.text('Alex Weber'), findsOneWidget);
       expect(find.text('Sara Klein'), findsOneWidget);
       await snapshot(tester, boundary, '03-clients');
-      await tester.tap(find.byTooltip('Create New Client'));
+      await tester.tap(find.byTooltip('Create New Rider'));
       await tester.pumpAndSettle();
-      expect(find.text('Create client'), findsWidgets);
+      expect(find.text('Create rider'), findsWidgets);
       await snapshot(tester, boundary, '04-create');
       await tester.enterText(find.byType(TextFormField).at(0), '  Demo  ');
       await tester.enterText(find.byType(TextFormField).at(1), 'secret');
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Create client'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Create rider'));
       await tester.pumpAndSettle();
       expect(repo.creations, 0);
       expect(
@@ -497,12 +501,12 @@ void main() {
         findsOneWidget,
       );
       await tester.enterText(find.byType(TextFormField).at(0), 'Demo');
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Create client'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Create rider'));
       await tester.pumpAndSettle();
       expect(repo.creations, 1);
       expect(repo.createdUsername, 'demo');
       expect(repo.createdPassword, 'secret');
-      expect(find.text('Client created successfully'), findsOneWidget);
+      expect(find.text('Rider created successfully'), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
       expect(
         tester.widget<TextFormField>(find.byType(TextFormField).at(0)).enabled,
@@ -518,7 +522,7 @@ void main() {
       expect(shareCall?.method, 'share');
       final msg = (shareCall?.arguments as Map)['text'] as String;
       expect(msg, startsWith('Username: demo\nPassword: secret'));
-      expect(msg, contains('Cycle Rental Customer app'));
+      expect(msg, contains('Cycle Rider app'));
       expect(msg, contains('tap Submit'));
       expect(msg, contains('Wait for admin approval'));
       expect(repo.creations, 1);

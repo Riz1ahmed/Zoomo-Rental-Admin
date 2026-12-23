@@ -43,10 +43,10 @@ class _ClientListScreenState extends ConsumerState<ClientListScreen> {
       appBar: RentalHeader(
         title: filters.filter.label,
         subtitle: snapshot.hasValue
-            ? '${snapshot.value!.length} client accounts'
-            : 'Manage your clients',
+            ? '${snapshot.value!.length} rider accounts'
+            : 'Manage your riders',
         action: IconButton(
-          tooltip: 'Create New Client',
+          tooltip: 'Create New Rider',
           icon: const Icon(Icons.add),
           style: IconButton.styleFrom(
             backgroundColor: RentalDesign.lime,
@@ -117,7 +117,7 @@ class _ClientListScreenState extends ConsumerState<ClientListScreen> {
             child: Builder(
               builder: (context) {
                 if (snapshot.hasError) {
-                  return const Center(child: Text('Unable to load clients.'));
+                  return const Center(child: Text('Unable to load riders.'));
                 }
                 if (!snapshot.hasValue) {
                   return const Center(child: CircularProgressIndicator());
@@ -126,7 +126,7 @@ class _ClientListScreenState extends ConsumerState<ClientListScreen> {
                 if (clients.isEmpty) {
                   return const Center(
                     child: Text(
-                      'No clients found',
+                      'No riders found',
                       style: TextStyle(color: RentalDesign.muted),
                     ),
                   );

@@ -27,7 +27,7 @@ class ClientNotification {
   String get deletedRecipientLabel {
     final username = this.username ?? clientId;
     final name = clientName;
-    return '${name.isEmpty ? username : '$name ($username)'} (deleted client)';
+    return '${name.isEmpty ? username : '$name ($username)'} (deleted rider)';
   }
 
   static int newestFirst(ClientNotification a, ClientNotification b) {

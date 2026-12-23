@@ -110,14 +110,14 @@ void main() {
 
       await tester.tap(find.byType(DropdownButton<String>));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('All Clients').last);
+      await tester.tap(find.text('All Riders').last);
       await tester.pumpAndSettle();
       expect(service.latestClientId, isNull);
       expect(find.text('€180'), findsOneWidget);
       expect(find.text('Former Client'), findsOneWidget);
       expect(find.text('@old_user'), findsOneWidget);
       expect(find.text('@@old_user'), findsNothing);
-      expect(find.text('Deleted client'), findsOneWidget);
+      expect(find.text('Deleted rider'), findsOneWidget);
 
       await tester.tap(find.text('All months'));
       await tester.pumpAndSettle();

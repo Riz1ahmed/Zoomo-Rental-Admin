@@ -85,7 +85,7 @@ void main() {
       loadFailed: false,
     ), const {});
     expect(view.countLabel, '1 message');
-    expect(view.items.single.recipientLabel, 'To: deleted (deleted client)');
+    expect(view.items.single.recipientLabel, 'To: deleted (deleted rider)');
     expect(view.items.single.date, '19/12/26');
     expect(view.items.single.time, '14:30');
     expect(view.items.single.hasMessage, false);

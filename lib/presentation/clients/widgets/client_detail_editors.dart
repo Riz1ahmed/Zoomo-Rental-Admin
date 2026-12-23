@@ -258,7 +258,7 @@ class _PersonalEditorState extends ConsumerState<PersonalEditor> {
     return PopScope(
       canPop: !state.busy,
       child: Scaffold(
-        appBar: _editorHeader('Edit client', state.view!.title),
+        appBar: _editorHeader('Edit rider', state.view!.title),
         body: ListView(
           padding: const EdgeInsets.all(14),
           children: [
@@ -388,7 +388,7 @@ class _PaymentEditorState extends ConsumerState<PaymentEditor> {
           ),
           const SizedBox(height: 12),
           const Text(
-            'The client will receive a payment confirmation message.',
+            'The rider will receive a payment confirmation message.',
             style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
         ],
@@ -468,10 +468,10 @@ class _PaymentEditorState extends ConsumerState<PaymentEditor> {
             const SizedBox(height: 12),
             DetailCard(
               children: [
-                const DetailHeading(title: 'Client visibility'),
+                const DetailHeading(title: 'Rider visibility'),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Show rental amount to client'),
+                  title: const Text('Show rental amount to rider'),
                   value: view.showRentalAmount,
                   onChanged: state.busy
                       ? null

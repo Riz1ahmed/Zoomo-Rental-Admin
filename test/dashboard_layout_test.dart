@@ -1,3 +1,4 @@
+import 'package:ebike_admin/presentation/common/widgets/cycle_admin_logo.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
 import 'package:ebike_admin/domain/entities/client_notification.dart';
@@ -50,8 +51,30 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        final logo = find.byType(CycleAdminLogo);
+        final brand = find.text('Cycle Admin');
+        final dashboard = find.text('Dashboard');
+        expect(logo, findsOneWidget);
+        expect(brand, findsOneWidget);
+        expect(dashboard, findsOneWidget);
+        final logoRect = tester.getRect(logo);
+        final brandRect = tester.getRect(brand);
+        final titleRect = tester.getRect(dashboard);
+        expect(logoRect.size, const Size(48, 48));
+        expect(logoRect.right, lessThan(titleRect.left));
+        expect(titleRect.left, closeTo(brandRect.left, 0.5));
+        expect(
+          logoRect.center.dy,
+          closeTo((titleRect.top + brandRect.bottom) / 2, 0.5),
+        );
+        expect(
+          titleRect.right,
+          lessThan(tester.getRect(find.text('Log out')).left),
+        );
+        expect(logoRect.top, lessThanOrEqualTo(titleRect.top));
+        expect(logoRect.bottom, greaterThanOrEqualTo(brandRect.bottom));
         for (final (label, arrowColor) in [
-          ('Total Clients', RentalDesign.lime),
+          ('Total Riders', RentalDesign.lime),
           ('Active', RentalDesign.ink),
           ('Payment Due Soon', RentalDesign.muted),
           ('Blocked', RentalDesign.muted),

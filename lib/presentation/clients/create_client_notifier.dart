@@ -10,7 +10,7 @@ class CreatedCredentials {
   String get shareMessage =>
       'Username: $username\n'
       'Password: $password\n\n'
-      '1. Log in to the Cycle Rental Customer app with these credentials.\n'
+      '1. Log in to the Cycle Rider app with these credentials.\n'
       '2. Fill in your information, upload the required documents, and tap Submit.\n'
       '3. Wait for admin approval to access your dashboard.';
 }

@@ -15,7 +15,7 @@ class ClientDocumentView {
   const ClientDocumentView(this.label, this.url);
 
   bool get canOpen => url.isNotEmpty;
-  String get status => canOpen ? 'Uploaded by client' : 'Not uploaded yet';
+  String get status => canOpen ? 'Uploaded by rider' : 'Not uploaded yet';
   IconData get icon => canOpen ? Icons.description : Icons.description_outlined;
   Color get color => canOpen ? AppColors.primary : AppColors.textSecondary;
 }
@@ -34,7 +34,7 @@ class ClientDetailView {
       client.fullName.isEmpty ? client.username : client.fullName;
   String get statusLabel => switch (client.status) {
     ClientStatus.inactive => 'Inactive',
-    ClientStatus.pendingInfo => 'Waiting for client to fill info',
+    ClientStatus.pendingInfo => 'Waiting for rider to fill info',
     ClientStatus.pendingConfirmation => 'Needs confirmation',
     ClientStatus.active => 'Active',
     ClientStatus.blocked => 'Blocked',
@@ -44,22 +44,22 @@ class ClientDetailView {
       ClientStatusBadgeView.fromStatus(client.status).color;
   bool get showConfirm => ClientUseCases.canConfirm(client);
   String get approvalBannerMessage =>
-      'Client submitted their information. Review it before confirming.';
-  String get approvalDialogTitle => 'Confirm client?';
+      'Rider submitted their information. Review it before confirming.';
+  String get approvalDialogTitle => 'Confirm rider?';
   String get approvalDialogMessage =>
-      'Approve this client’s submitted information and unlock their dashboard. A notification will be sent to the client.';
+      'Approve this rider’s submitted information and unlock their dashboard. A notification will be sent to the rider.';
   String get approvalDialogAction => 'Confirm';
   bool get showToggleBlock => ClientUseCases.canToggleBlock(client);
   String get blockLabel =>
       ClientUseCases.isBlocked(client) ? 'Unblock' : 'Block';
   String get blockDialogTitle =>
-      ClientUseCases.isBlocked(client) ? 'Unblock client?' : 'Block client?';
+      ClientUseCases.isBlocked(client) ? 'Unblock rider?' : 'Block rider?';
   String get blockDialogMessage => ClientUseCases.isBlocked(client)
-      ? 'Remove the block from this client’s account. A notification will be sent to the client.'
-      : 'Mark this client’s account as blocked. A notification will be sent to the client.';
+      ? 'Remove the block from this rider’s account. A notification will be sent to the rider.'
+      : 'Mark this rider’s account as blocked. A notification will be sent to the rider.';
   String get blockSuccess => ClientUseCases.isBlocked(client)
-      ? 'Client unblocked. Notification queued.'
-      : 'Client blocked. Notification queued.';
+      ? 'Rider unblocked. Notification queued.'
+      : 'Rider blocked. Notification queued.';
   Color get blockColor =>
       ClientUseCases.isBlocked(client) ? AppColors.primary : AppColors.danger;
   String get bikeNumber => client.bikeNumber;
@@ -118,12 +118,12 @@ class ClientDetailView {
   bool get restoring => ClientUseCases.isInactive(client);
   String get inactiveLabel => restoring ? 'Reactivate' : 'Inactive';
   String get inactiveDialogTitle =>
-      restoring ? 'Reactivate client?' : 'Make client inactive?';
+      restoring ? 'Reactivate rider?' : 'Make rider inactive?';
   String get inactiveDialogMessage => restoring
-      ? 'Restore the previous account status. Please review the payment date before starting a new rental. All information and history will remain. A notification will be sent to the client.'
-      : 'Hide this client from regular lists and payment-due counts. All information and history will remain, and you can reactivate later. A notification will be sent to the client.';
+      ? 'Restore the previous account status. Please review the payment date before starting a new rental. All information and history will remain. A notification will be sent to the rider.'
+      : 'Hide this rider from regular lists and payment-due counts. All information and history will remain, and you can reactivate later. A notification will be sent to the rider.';
   String get inactiveDialogAction => restoring ? 'Reactivate' : 'Make Inactive';
   String get inactiveSuccess => restoring
-      ? 'Client reactivated. Notification queued. Review the payment date before renting again.'
-      : 'Client is now inactive. Notification queued.';
+      ? 'Rider reactivated. Notification queued. Review the payment date before renting again.'
+      : 'Rider is now inactive. Notification queued.';
 }

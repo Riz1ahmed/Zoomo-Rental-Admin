@@ -1,3 +1,4 @@
+import 'package:ebike_admin/presentation/common/widgets/cycle_admin_logo.dart';
 import 'package:ebike_admin/presentation/common/widgets/confirmation_dialog.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
 import 'package:ebike_admin/presentation/dashboard/dashboard_view.dart';
@@ -56,7 +57,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return Scaffold(
       appBar: RentalHeader(
         title: 'Dashboard',
-        subtitle: 'Zoomo Rental · Admin',
+        subtitle: 'Cycle Admin',
+        titleLeading: const CycleAdminLogo(size: 48),
         action: OutlinedButton(
           onPressed: _logout,
           child: const Text('Log out'),
@@ -69,7 +71,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         builder: (context, ref, _) {
           final snapshot = ref.watch(dashboardViewProvider(_firestore));
           if (snapshot.hasError) {
-            return const Center(child: Text('Unable to load clients.'));
+            return const Center(child: Text('Unable to load riders.'));
           }
           if (!snapshot.hasValue) {
             return const Center(child: CircularProgressIndicator());

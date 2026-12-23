@@ -195,7 +195,7 @@ void main() {
           FontWeight.w400,
         );
         final assigned = find.text('Assigned bike'),
-            personal = find.text('Client information');
+            personal = find.text('Rider information');
         final bikeText = find.text('ZM-102'),
             bikeLink = find.byKey(const ValueKey('assigned-bike-link'));
         final arrow = find.descendant(
@@ -296,7 +296,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final personal = find.text('Client information');
+        final personal = find.text('Rider information');
         final personalCard = find.ancestor(
           of: personal,
           matching: find.byType(DetailCard),
@@ -462,7 +462,7 @@ void main() {
         );
         final explanation = tester.getRect(
           find.text(
-            'Client submitted their information. Review it before confirming.',
+            'Rider submitted their information. Review it before confirming.',
           ),
         );
         final action = find.widgetWithText(FilledButton, 'Confirm');
@@ -507,7 +507,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
       await tester.pumpAndSettle();
-      expect(find.text('Confirm client?'), findsOneWidget);
+      expect(find.text('Confirm rider?'), findsOneWidget);
       expect(service.approvalCalls, 0);
       await tester.tap(find.widgetWithText(OutlinedButton, 'Cancel'));
       await tester.pumpAndSettle();
@@ -526,7 +526,7 @@ void main() {
       expect(service.client.status, ClientStatus.active);
       expect(
         find.text(
-          'Client confirmed — dashboard is now unlocked. Notification queued.',
+          'Rider confirmed — dashboard is now unlocked. Notification queued.',
         ),
         findsOneWidget,
       );
@@ -550,7 +550,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final heading = find.ancestor(
-        of: find.text('Client information'),
+        of: find.text('Rider information'),
         matching: find.byType(DetailHeading),
       );
       final edit = find.descendant(of: heading, matching: find.text('Edit'));
@@ -592,7 +592,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final heading = find.ancestor(
-        of: find.text('Client information'),
+        of: find.text('Rider information'),
         matching: find.byType(DetailHeading),
       );
       await tester.tap(
@@ -793,7 +793,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(service.statusCalls, 1);
       expect(service.client.status, ClientStatus.blocked);
-      expect(find.text('Client blocked. Notification queued.'), findsOneWidget);
+      expect(find.text('Rider blocked. Notification queued.'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       await open('Unblock');
@@ -808,7 +808,7 @@ void main() {
       expect(service.statusCalls, 2);
       expect(service.client.status, ClientStatus.blocked);
       expect(find.text('Status update rejected.'), findsOneWidget);
-      expect(find.text('Client unblocked. Notification queued.'), findsNothing);
+      expect(find.text('Rider unblocked. Notification queued.'), findsNothing);
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       service.failStatus = false;
@@ -818,7 +818,7 @@ void main() {
       expect(service.statusCalls, 3);
       expect(service.client.status, ClientStatus.active);
       expect(
-        find.text('Client unblocked. Notification queued.'),
+        find.text('Rider unblocked. Notification queued.'),
         findsOneWidget,
       );
     },

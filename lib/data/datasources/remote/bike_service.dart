@@ -94,7 +94,7 @@ class BikeService implements BikeRepository {
         .toList();
     if (matches.length > 1) {
       throw const BikeException(
-        'Several existing clients use this bike ID. Change their bikes first, then create this bike.',
+        'Several existing riders use this bike ID. Change their bikes first, then create this bike.',
       );
     }
     final ref = _bikes.doc(id);
@@ -162,7 +162,7 @@ class BikeService implements BikeRepository {
             (original.status != BikeStatus.rented &&
                 status == BikeStatus.rented)) {
           throw const BikeException(
-            'Use the client screen to assign or return a bike.',
+            'Use the rider screen to assign or return a bike.',
           );
         }
         tx.update(ref, {
@@ -183,7 +183,7 @@ class BikeService implements BikeRepository {
   Future<void> updateBikeStatus(Bike original, BikeStatus status) async {
     if (original.status == BikeStatus.rented || status == BikeStatus.rented) {
       throw const BikeException(
-        'Use the client screen to assign or return a bike.',
+        'Use the rider screen to assign or return a bike.',
       );
     }
     await db.runTransaction(
@@ -194,7 +194,7 @@ class BikeService implements BikeRepository {
         final current = bikeFromDoc(doc);
         if (current.status == BikeStatus.rented) {
           throw const BikeException(
-            'Use the client screen to assign or return a bike.',
+            'Use the rider screen to assign or return a bike.',
           );
         }
         if (current.status != original.status ||
@@ -256,7 +256,7 @@ class BikeService implements BikeRepository {
         .toList();
     if (matches.length > 450) {
       throw const BikeException(
-        'Too many linked clients. Please contact support before deleting this bike.',
+        'Too many linked riders. Please contact support before deleting this bike.',
       );
     }
     await db.runTransaction(
@@ -319,17 +319,17 @@ class BikeService implements BikeRepository {
         (tx) async {
           final client = await tx.get(clientRef);
           if (!client.exists) {
-            throw const BikeException('Client no longer exists.');
+            throw const BikeException('Rider no longer exists.');
           }
           final clientData = ClientDataModel.fromJson(client.data()!);
           if (targetId.isNotEmpty && clientData.status == 'inactive') {
             throw const BikeException(
-              'Reactivate the client before assigning a bike.',
+              'Reactivate the rider before assigning a bike.',
             );
           }
           if ((clientData.bikeNumber ?? '') != expectedOldId) {
             throw const BikeException(
-              'This client’s bike changed. Reopen the client and try again.',
+              'This rider’s bike changed. Reopen the rider and try again.',
             );
           }
           final targetRef = targetId.isEmpty ? null : _bikes.doc(targetId);
@@ -411,7 +411,7 @@ class BikeService implements BikeRepository {
         }
       } catch (_) {
         throw const BikeException(
-          'Unable to verify the change. Check your connection and reopen the client before retrying.',
+          'Unable to verify the change. Check your connection and reopen the rider before retrying.',
         );
       }
       rethrow;

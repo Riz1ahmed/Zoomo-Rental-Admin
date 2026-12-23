@@ -85,7 +85,7 @@ class ClientFilterChipView {
 List<ClientFilterChipView> clientFilterChips(ClientFilter selected) => [
   for (final filter in ClientFilter.values)
     ClientFilterChipView(filter, switch (filter) {
-      ClientFilter.all => 'All clients',
+      ClientFilter.all => 'All riders',
       ClientFilter.dueSoon => 'Due soon',
       _ => filter.label,
     }, filter == selected),
