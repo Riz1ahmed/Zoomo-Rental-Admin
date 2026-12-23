@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:ebike_admin/domain/repositories/admin_repository.dart';
 import 'package:ebike_admin/core/di/dependencies.dart';
 import 'package:ebike_admin/presentation/common/theme.dart';
+import 'package:ebike_admin/presentation/common/widgets/admin_bottom_safe_area.dart';
 import 'package:ebike_admin/presentation/messages/widgets/notification_tile.dart';
 import 'package:ebike_admin/presentation/clients/client_list_screen.dart';
 import 'package:ebike_admin/presentation/auth/login_screen.dart';
@@ -47,6 +48,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     if (!mounted || confirmed != true) return;
     await ref.read(dashboardLogoutProvider(_firestore)).logout();
     if (!mounted) return;
+    ref.invalidate(adminGestureProtectionProvider);
     Navigator.of(
       context,
     ).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));

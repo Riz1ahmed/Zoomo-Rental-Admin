@@ -1,91 +1,152 @@
-import 'package:ebike_admin/presentation/common/widgets/cycle_admin_logo.dart';
 import 'package:flutter/material.dart';
 
 import '../common/rental_design.dart';
+import '../common/widgets/cycle_admin_logo.dart';
 
 class LoginHero extends StatelessWidget {
-  final double compactness;
-  const LoginHero({super.key, this.compactness = 1});
+  const LoginHero({super.key, this.roominess = 1});
+
+  /// The ratio of the actual app window to our regular phone layout.
+  final double roominess;
 
   @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: ColoredBox(
-        color: RentalDesign.ink,
-        child: Stack(
-          children: [
-            const Positioned.fill(child: CustomPaint(painter: _RoadLines())),
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: 24 * compactness,
-                vertical: 20 * compactness,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final scale = roominess.clamp(0.0, 1.0).toDouble();
+      double space(double small, double regular) =>
+          small + (regular - small) * scale;
+      final height = (184 * scale).clamp(0.0, constraints.maxHeight).toDouble();
+      // A decorative panel must never force the actual form to scroll.
+      // Collapse it entirely if a recognizable compact greeting won't fit.
+      if (height < 48) return const SizedBox.shrink();
+
+      final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final showFull = height >= 118 * textScale && constraints.maxWidth >= 260;
+      final horizontal = space(12, 24);
+      final vertical = showFull ? space(6, 14) : 6.0;
+      final brand = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CycleAdminLogo(size: space(22, 32)),
+          SizedBox(width: space(6, 10)),
+          Flexible(
+            child: Text(
+              'Cycle Admin',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: space(13, 17),
+                fontWeight: FontWeight.w800,
               ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: 222 * compactness),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      children: [
-                        CycleAdminLogo(size: 32),
-                        SizedBox(width: 10),
-                        Flexible(
-                          child: Text(
-                            'Cycle Admin',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: 22 * compactness),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF30332D),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Text(
-                        'ADMIN',
-                        style: TextStyle(
-                          color: RentalDesign.lime,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Admin',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 31,
-                        fontWeight: FontWeight.w800,
-                        height: 1.12,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Manage your fleet with confidence.',
-                      style: TextStyle(color: Color(0xFFC7CBC2), fontSize: 15),
-                    ),
-                  ],
-                ),
-              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
-          ],
+          ),
+        ],
+      );
+      final badge = Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: space(8, 18),
+          vertical: space(3, 6),
         ),
-      ),
-    );
-  }
+        decoration: BoxDecoration(
+          color: const Color(0xFF30332D),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          'ADMIN',
+          style: TextStyle(
+            color: RentalDesign.lime,
+            fontSize: space(9, 11),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: ColoredBox(
+          color: RentalDesign.ink,
+          child: SizedBox(
+            height: height,
+            child: Stack(
+              children: [
+                const Positioned.fill(
+                  child: CustomPaint(painter: _RoadLines()),
+                ),
+                Positioned.fill(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: horizontal,
+                      vertical: vertical,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox(
+                        width: (constraints.maxWidth - 2 * horizontal).clamp(
+                          0.0,
+                          double.infinity,
+                        ),
+                        child: showFull
+                            ? Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [brand, badge],
+                                  ),
+                                  SizedBox(height: space(4, 10)),
+                                  Text(
+                                    'Admin',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: space(20, 28),
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.12,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Manage your fleet with confidence.',
+                                    style: TextStyle(
+                                      color: const Color(0xFFC7CBC2),
+                                      fontSize: space(12, 15),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Row(
+                                children: [
+                                  CycleAdminLogo(size: space(22, 32)),
+                                  const SizedBox(width: 8),
+                                  const Expanded(
+                                    child: Text(
+                                      'Cycle Admin',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// Decorative road motif, independent of the form and responsive to width.

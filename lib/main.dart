@@ -23,8 +23,12 @@ class AdminApp extends ConsumerWidget {
       title: 'Cycle Admin',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
-      builder: (context, child) =>
-          AdminBottomSafeArea(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => Consumer(
+        builder: (_, ref, __) => AdminBottomSafeArea(
+          protectSystemGestures: ref.watch(adminGestureProtectionProvider),
+          child: child ?? const SizedBox.shrink(),
+        ),
+      ),
       home: ref.watch(sessionRepositoryProvider).isLoggedIn
           ? const AdminShell()
           : const LoginScreen(),

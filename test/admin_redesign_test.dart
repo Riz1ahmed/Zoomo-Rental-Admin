@@ -1,3 +1,4 @@
+import 'package:ebike_admin/main.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:ebike_admin/presentation/auth/developer_credit.dart';
 import 'package:ebike_admin/presentation/auth/login_hero.dart';
@@ -567,20 +568,54 @@ void main() {
     },
   );
   testWidgets(
-    'Responsive login hero compacts small windows and preserves keyboard-safe scrolling',
+    'Fit-first login gives decorative hero only leftover space and keeps controls visible',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetViewInsets);
       addTearDown(tester.view.resetPadding);
-      tester.view.padding = const FakeViewPadding(top: 24);
-      for (final (width, height, scale) in [
-        (390.0, 844.0, 1.0),
-        (390.0, 480.0, 1.0),
-        (320.0, 640.0, 1.0),
-        (320.0, 480.0, 1.6),
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetSystemGestureInsets);
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+      tester.view.viewPadding = tester.view.padding;
+      tester.view.systemGestureInsets = const FakeViewPadding(bottom: 24);
+      double heroHeight() => tester.getSize(find.byType(LoginHero)).height;
+      ScrollPosition position() => tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(SingleChildScrollView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      void mandatoryVisible() {
+        expect(find.text('Sign in').hitTestable(), findsOneWidget);
+        expect(find.byType(TextField).first.hitTestable(), findsOneWidget);
+        expect(find.byType(TextField).last.hitTestable(), findsOneWidget);
+        expect(find.text('Login').hitTestable(), findsOneWidget);
+        expect(find.text('Tricode Lab').hitTestable(), findsOneWidget);
+        expect(position().maxScrollExtent, closeTo(0, 1));
+      }
+
+      for (final (width, height, scale, mustFit) in [
+        (411.0, 891.0, 0.8, true),
+        (390.0, 844.0, 1.0, true),
+        (393.0, 851.0, 1.0, true), // Pixel 5 emulator: 1080/2.75 × 2340/2.75.
+        (320.0, 640.0, 1.0, true),
+        (320.0, 640.0, 1.6, false),
+        (320.0, 480.0, 1.6, false),
       ]) {
+        final topInset = width == 393 ? 52.0 : 24.0;
+        final bottomInset = width == 393 ? 48.0 : 24.0;
+        tester.view.padding = FakeViewPadding(
+          top: topInset,
+          bottom: bottomInset,
+        );
+        tester.view.viewPadding = tester.view.padding;
+        tester.view.systemGestureInsets = FakeViewPadding(bottom: bottomInset);
         tester.view.physicalSize = Size(width, height);
         await tester.pumpWidget(
           ProviderScope(
@@ -593,60 +628,207 @@ void main() {
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(context)
                     .copyWith(textScaler: TextScaler.linear(scale)),
-                child: child!,
+                child: AdminBottomSafeArea(child: child!),
               ),
               home: const LoginScreen(),
             ),
           ),
         );
         await tester.pumpAndSettle();
-        final hero = find.byType(LoginHero);
-        final compactness = tester.widget<LoginHero>(hero).compactness;
-        if (height == 844) {
-          expect(compactness, 1);
-          expect(tester.getSize(hero).height, 262);
-        } else {
-          expect(compactness, lessThan(1));
-          if (scale == 1) expect(tester.getSize(hero).height, lessThan(262));
-        }
-        expect(tester.getRect(hero).top, closeTo(24 + 20 * compactness, 1));
-        expect(
-          tester
-              .getRect(find.text('Manage your fleet with confidence.'))
-              .bottom,
-          lessThanOrEqualTo(
-            tester.getRect(hero).bottom - 20 * compactness + 0.1,
-          ),
+        debugPrint(
+          '$width x $height @ $scale: hero ${heroHeight()}; scroll ${position().maxScrollExtent}',
         );
+        if (mustFit) mandatoryVisible();
+        expect(heroHeight(), lessThanOrEqualTo(184));
+        if (position().maxScrollExtent > 1) expect(heroHeight(), 0);
+        final credit = find.byType(DeveloperCredit);
         expect(
-          tester.getRect(find.byType(CycleAdminLogo)).top,
-          greaterThanOrEqualTo(
-            tester.getRect(hero).top + 20 * compactness - 0.1,
-          ),
+          tester.getRect(credit).bottom,
+          closeTo(height - bottomInset - 12, 1),
         );
-        final expectedKeyboardInset = height < 600 ? 180.0 : 260.0;
-        tester.view.viewInsets = FakeViewPadding(bottom: expectedKeyboardInset);
+        expect(tester.getRect(credit).right, closeTo(width - 20, 1));
+        tester.view.viewInsets = FakeViewPadding(
+          bottom: height < 600 ? 180 : 260,
+        );
+        tester.view.padding = FakeViewPadding(top: topInset);
         await tester.pumpAndSettle();
-        expect(
-          tester.widget<LoginHero>(hero).compactness,
-          closeTo(compactness, 0.01),
-        );
-        final footer = find.byType(DeveloperCredit);
-        await tester.ensureVisible(footer);
+        await tester.ensureVisible(find.text('Tricode Lab'));
         await tester.pumpAndSettle();
+        expect(find.text('Tricode Lab').hitTestable(), findsOneWidget);
         expect(
-          tester.getRect(footer).bottom,
-          lessThanOrEqualTo(height - expectedKeyboardInset + 0.1),
+          tester.getRect(credit).bottom,
+          lessThanOrEqualTo(height - (height < 600 ? 180 : 260) + 1),
         );
         expect(tester.takeException(), isNull);
         tester.view.resetViewInsets();
+        tester.view.padding = FakeViewPadding(
+          top: topInset,
+          bottom: bottomInset,
+        );
         await tester.pumpAndSettle();
       }
     },
   );
 
   testWidgets(
-    'Login developer credit stays right-aligned, scrollable and opens the exact external URL',
+    'Real S23 viewport shrinks in place to pop-up; footer remains pinned and hero collapses before scrolling',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetSystemGestureInsets);
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+      tester.view.viewPadding = tester.view.padding;
+      tester.view.systemGestureInsets = const FakeViewPadding(bottom: 24);
+      tester.view.physicalSize = const Size(411, 891);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sessionRepositoryProvider.overrideWithValue(_Session())],
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(0.8)),
+              child: AdminBottomSafeArea(child: child!),
+            ),
+            home: const LoginScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final hero = find.byType(LoginHero);
+      final scroll = find.byType(SingleChildScrollView);
+      final credit = find.byType(DeveloperCredit);
+      ScrollPosition position() => tester
+          .state<ScrollableState>(
+            find
+                .descendant(of: scroll, matching: find.byType(Scrollable))
+                .first,
+          )
+          .position;
+      final fullHeight = tester.getSize(hero).height;
+      expect(fullHeight, inInclusiveRange(100, 184));
+      expect(position().maxScrollExtent, closeTo(0, 1));
+      expect(tester.getRect(credit).bottom, closeTo(891 - 24 - 12, 1));
+      for (final (width, height) in [
+        (411.0, 700.0),
+        (411.0, 440.0),
+        (300.0, 600.0),
+        (280.0, 400.0),
+      ]) {
+        tester.view.physicalSize = Size(width, height);
+        await tester.pumpAndSettle();
+        final compactHeight = tester.getSize(hero).height;
+        debugPrint(
+          '$width x $height @ 0.8: hero $compactHeight; scroll ${position().maxScrollExtent}',
+        );
+        expect(compactHeight, lessThan(fullHeight));
+        if (position().maxScrollExtent > 1) expect(compactHeight, 0);
+        final footerPosition = tester.getRect(credit);
+        expect(footerPosition.bottom, closeTo(height - 24 - 12, 1));
+        expect(footerPosition.right, closeTo(width - 20, 1));
+        await tester.ensureVisible(find.text('Login'));
+        await tester.pumpAndSettle();
+        expect(find.text('Login').hitTestable(), findsOneWidget);
+        expect(tester.getRect(credit), footerPosition);
+        expect(tester.takeException(), isNull);
+      }
+      tester.view.physicalSize = const Size(411, 891);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(hero).height, closeTo(fullHeight, 1));
+      expect(position().maxScrollExtent, closeTo(0, 1));
+      expect(tester.getRect(credit).bottom, closeTo(891 - 24 - 12, 1));
+    },
+  );
+
+  testWidgets(
+    'Real S23 gesture-only inset matches Rider login while Admin navigation stays protected after sign-in',
+    (tester) async {
+      const dpr = 2.625; // 420dpi S23.
+      tester.view.devicePixelRatio = dpr;
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.padding = const FakeViewPadding(top: 98);
+      tester.view.viewPadding = tester.view.padding;
+      tester.view.systemGestureInsets = const FakeViewPadding(bottom: 84);
+      tester.platformDispatcher.textScaleFactorTestValue = 0.8;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final session = _Session();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            adminRepositoryProvider.overrideWithValue(_Repository()),
+            sessionRepositoryProvider.overrideWithValue(session),
+          ],
+          child: const AdminApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final credit = find.byType(DeveloperCredit);
+      expect(tester.getRect(credit).bottom, closeTo(2340 / dpr - 12, 0.1));
+      expect(tester.getRect(credit).right, closeTo(1080 / dpr - 20, 0.1));
+      expect(
+        tester
+            .widget<AdminBottomSafeArea>(find.byType(AdminBottomSafeArea))
+            .protectSystemGestures,
+        isFalse,
+      );
+      expect(find.text('Login').hitTestable(), findsOneWidget);
+      // Actual Rider popup had no bottom visible/system gesture inset.
+      tester.view.physicalSize = const Size(865, 1697);
+      tester.view.padding = const FakeViewPadding();
+      tester.view.viewPadding = tester.view.padding;
+      tester.view.systemGestureInsets = const FakeViewPadding();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(credit).bottom, closeTo(1697 / dpr - 12, 0.1));
+      expect(tester.getRect(credit).right, closeTo(865 / dpr - 20, 0.1));
+      // A visible bottom bar remains reserved even during login.
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.padding = const FakeViewPadding(top: 98, bottom: 63);
+      tester.view.viewPadding = tester.view.padding;
+      tester.view.systemGestureInsets = const FakeViewPadding(bottom: 84);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(credit).bottom,
+        closeTo((2340 - 63) / dpr - 12, 0.1),
+      );
+      tester.view.padding = const FakeViewPadding(top: 98);
+      tester.view.viewPadding = tester.view.padding;
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'admin');
+      await tester.enterText(find.byType(TextField).last, 'test');
+      await tester.tap(find.text('Login'));
+      await tester.pumpAndSettle();
+      expect(session.isLoggedIn, isTrue);
+      expect(
+        tester
+            .widget<AdminBottomSafeArea>(find.byType(AdminBottomSafeArea))
+            .protectSystemGestures,
+        isTrue,
+      );
+      final nav = find.byType(AdminNavigation);
+      expect(nav, findsOneWidget);
+      expect(tester.getRect(nav).bottom, closeTo((2340 - 84) / dpr, 0.1));
+      await tester.tap(find.text('Log out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Log out').last);
+      await tester.pumpAndSettle();
+      expect(session.isLoggedIn, isFalse);
+      expect(
+        tester
+            .widget<AdminBottomSafeArea>(find.byType(AdminBottomSafeArea))
+            .protectSystemGestures,
+        isFalse,
+      );
+      expect(tester.getRect(credit).bottom, closeTo(2340 / dpr - 12, 0.1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Login developer credit stays pinned at the bottom, scrolls with the keyboard and opens the exact URL',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -711,14 +893,8 @@ void main() {
           tester.getRect(linkIcon).left - tester.getRect(developer).right,
           closeTo(4, 1),
         );
-        expect(
-          tester.getRect(label).top,
-          greaterThan(tester.getRect(find.text('Login')).bottom),
-        );
         expect(tester.getRect(developer).bottom, lessThan(height - 24));
-        if (height >= 844) {
-          expect(tester.getRect(credit).bottom, closeTo(height - 24 - 24, 1));
-        }
+        expect(tester.getRect(credit).bottom, closeTo(height - 24 - 12, 1));
         await tester.tap(developer);
         await tester.pumpAndSettle();
         expect(launched.toString(), 'https://tricodelab.com');
