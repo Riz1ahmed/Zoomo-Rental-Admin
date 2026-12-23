@@ -1,3 +1,5 @@
+import 'package:ebike_admin/core/utils/bike_id_utils.dart';
+import 'package:ebike_admin/presentation/common/username_display.dart';
 import 'package:ebike_admin/domain/usecases/bike_usecases.dart';
 import 'package:ebike_admin/domain/entities/bike.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
@@ -14,7 +16,12 @@ typedef BikeColorView = ({
 typedef BikeStatusOption = ({BikeStatus value, String label});
 typedef BikeColorOption = ({String value, String label});
 typedef BikeFilterChip = ({BikeStatus? value, String label, bool selected});
-typedef BikeClientRow = ({String id, String title, String username});
+typedef BikeClientRow = ({
+  String id,
+  String title,
+  String username,
+  bool usernameOnly,
+});
 
 BikeStatusView bikeStatusView(BikeStatus status) => switch (status) {
   BikeStatus.available => (
@@ -74,9 +81,38 @@ List<BikeFilterChip> bikeFilterChips(BikeStatus? selected) => [
     ),
 ];
 
+/// Join the same complete rider snapshot used by the rest of the Admin app.
+/// Ambiguous records (even when one username is blank) never produce a handle.
+Map<String, String> assignedBikeHandles(List<ClientModel> riders) {
+  final byBike = <String, String?>{};
+  for (final rider in riders) {
+    final id = normalizeBikeId(rider.bikeNumber);
+    if (id.isEmpty) continue;
+    if (byBike.containsKey(id)) {
+      byBike[id] = null;
+    } else {
+      byBike[id] = usernameDisplay(rider.username);
+    }
+  }
+  return {
+    for (final entry in byBike.entries)
+      if (entry.value != null && entry.value!.isNotEmpty)
+        entry.key: entry.value!,
+  };
+}
+
 class BikeRowView {
   final Bike bike;
-  const BikeRowView(this.bike);
+  final String? assignedUsername;
+  const BikeRowView(this.bike, {this.assignedUsername});
+
+  factory BikeRowView.inList(Bike bike, Map<String, String> assigned) =>
+      BikeRowView(
+        bike,
+        assignedUsername: bike.status == BikeStatus.rented
+            ? assigned[normalizeBikeId(bike.id)]
+            : null,
+      );
 
   String get id => bike.id;
   BikeStatusView get status => bikeStatusView(bike.status);
@@ -110,4 +146,5 @@ BikeClientRow bikeClientRow(ClientModel client) => (
   id: client.id,
   title: client.fullName.isEmpty ? client.username : client.fullName,
   username: client.username,
+  usernameOnly: client.fullName.isEmpty,
 );

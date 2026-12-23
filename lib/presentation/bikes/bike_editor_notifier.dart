@@ -1,3 +1,5 @@
+import 'package:ebike_admin/core/errors/user_visible_error.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -10,25 +12,26 @@ import 'package:ebike_admin/domain/repositories/bike_repository.dart';
 class BikeEditorState {
   final AsyncValue<void> saveRequest;
   final AsyncValue<bool>? idRequest;
-  final bool editing;
   final String color;
   final BikeStatus status;
   const BikeEditorState({
     this.saveRequest = const AsyncData(null),
     this.idRequest,
-    required this.editing,
     required this.color,
     required this.status,
   });
 
   bool get saving => saveRequest.isLoading;
-  bool get idReadOnly => editing || saving;
-  String get title => editing ? 'Edit Bike' : 'Add Bike';
-  bool get statusReadOnly => status == BikeStatus.rented;
+  bool get idReadOnly => saving;
   bool get fieldsEnabled => !saving;
   bool get canSave => !saving && idRequest?.value != false;
   String get saveLabel => saving ? 'Saving…' : 'Save Bike';
-  String? get error => saveRequest.hasError ? '${saveRequest.error}' : null;
+  String? get error => saveRequest.hasError
+      ? userErrorMessage(
+          saveRequest.error,
+          'Could not add the bike. Check your connection and try again.',
+        )
+      : null;
   String? get availability {
     final request = idRequest;
     if (request == null) return null;
@@ -53,7 +56,6 @@ class BikeEditorState {
     String? color,
     BikeStatus? status,
   }) => BikeEditorState(
-    editing: editing,
     saveRequest: saveRequest ?? this.saveRequest,
     idRequest: identical(idRequest, _unchanged)
         ? this.idRequest
@@ -65,14 +67,12 @@ class BikeEditorState {
 
 const _unchanged = Object();
 final bikeEditorProvider = NotifierProvider.autoDispose
-    .family<
-      BikeEditorNotifier,
-      BikeEditorState,
-      (Object, BikeRepository, Bike?)
-    >(BikeEditorNotifier.new);
+    .family<BikeEditorNotifier, BikeEditorState, (Object, BikeRepository)>(
+      BikeEditorNotifier.new,
+    );
 
 class BikeEditorNotifier extends Notifier<BikeEditorState> {
-  final (Object, BikeRepository, Bike?) args;
+  final (Object, BikeRepository) args;
   BikeEditorNotifier(this.args);
   Timer? _timer;
   int _check = 0;
@@ -80,16 +80,10 @@ class BikeEditorNotifier extends Notifier<BikeEditorState> {
   @override
   BikeEditorState build() {
     ref.onDispose(() => _timer?.cancel());
-    return BikeEditorState(
-      editing: args.$3 != null,
-      color: args.$3?.color ?? 'black',
-      status: args.$3?.status ?? BikeStatus.available,
-    );
+    return const BikeEditorState(color: 'black', status: BikeStatus.available);
   }
 
   String? validateId(String? value) => validateBikeId(value);
-  String? validateBattery(String? value) =>
-      value == null || value.trim().isEmpty ? 'Required' : null;
 
   void setColor(String value) => state = state.copyWith(color: value);
   void setStatus(BikeStatus value) => state = state.copyWith(status: value);
@@ -108,23 +102,12 @@ class BikeEditorNotifier extends Notifier<BikeEditorState> {
     });
   }
 
-  Future<bool> save({
-    required String id,
-    required String mainBatteryId,
-    required String notes,
-  }) async {
+  Future<bool> save({required String id, required String notes}) async {
     if (state.saving) return false;
     final color = state.color, status = state.status;
     state = state.copyWith(saveRequest: const AsyncLoading<void>());
     final result = await AsyncValue.guard(
-      () => useCases.save(
-        original: args.$3,
-        id: id,
-        color: color,
-        mainBatteryId: mainBatteryId,
-        status: status,
-        notes: notes,
-      ),
+      () => useCases.create(id: id, color: color, status: status, notes: notes),
     );
     if (ref.mounted) state = state.copyWith(saveRequest: result);
     return !result.hasError;

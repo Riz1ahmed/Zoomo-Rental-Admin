@@ -8,7 +8,7 @@ import 'package:ebike_admin/presentation/payments/payment_history_notifier.dart'
 import 'package:intl/intl.dart';
 import 'package:ebike_admin/presentation/common/rental_amount.dart';
 
-typedef PaymentClientOption = ({String id, String label});
+typedef PaymentClientOption = ({String id, RiderIdentity identity});
 
 class PaymentHistoryFilterView {
   final List<PaymentClientOption> clients;
@@ -41,12 +41,7 @@ class PaymentHistoryFilterView {
     return PaymentHistoryFilterView._(
       List.unmodifiable(
         sorted.map(
-          (c) => (
-            id: c.id,
-            label: c.fullName.isEmpty
-                ? c.username
-                : '${c.fullName} (${c.username})',
-          ),
+          (c) => (id: c.id, identity: RiderIdentity(c.fullName, c.username)),
         ),
       ),
       selected,

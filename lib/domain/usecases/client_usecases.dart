@@ -1,3 +1,4 @@
+import 'package:ebike_admin/core/errors/user_visible_error.dart';
 import 'package:ebike_admin/domain/entities/battery.dart';
 import 'package:ebike_admin/core/utils/phone_utils.dart';
 import 'package:ebike_admin/core/utils/username_utils.dart';
@@ -12,7 +13,7 @@ class ClientUseCases {
       repository.getClient(id).timeout(const Duration(seconds: 15));
   Future<void> createClient(String username, String password) async {
     final error = validateClientUsername(username);
-    if (error != null) throw ArgumentError(error);
+    if (error != null) throw UserVisibleArgumentError(error);
     await repository.createClient(
       username: normalizeClientUsername(username),
       password: password,
@@ -81,8 +82,8 @@ class ClientUseCases {
       updated.referrerPhone,
       original.referrerPhone,
     );
-    if (phoneError != null) throw FormatException(phoneError);
-    if (referrerError != null) throw FormatException(referrerError);
+    if (phoneError != null) throw UserVisibleFormatException(phoneError);
+    if (referrerError != null) throw UserVisibleFormatException(referrerError);
     return {
       if (updated.fullName != original.fullName) 'fullName': updated.fullName,
       if (updated.phone != original.phone) 'phone': updated.phone,

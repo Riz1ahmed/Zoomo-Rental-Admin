@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../rental_design.dart';
 import 'rental_dialog.dart';
 
 /// Dismissal or the cancel button never approves the action.
@@ -43,10 +42,7 @@ Future<bool> showContentConfirmationDialog(
           ),
           FilledButton(
             style: destructive
-                ? FilledButton.styleFrom(
-                    backgroundColor: RentalDesign.danger,
-                    foregroundColor: Colors.white,
-                  )
+                ? rentalDialogPrimaryStyle(destructive: true)
                 : null,
             onPressed: () => Navigator.pop(context, true),
             child: Text(confirmLabel, textAlign: TextAlign.center),

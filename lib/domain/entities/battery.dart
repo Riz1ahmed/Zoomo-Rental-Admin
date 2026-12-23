@@ -1,3 +1,5 @@
+import 'package:ebike_admin/core/errors/user_visible_error.dart';
+
 /// A client's battery, independent of the database marker encoding.
 class Battery {
   final String id;
@@ -27,15 +29,17 @@ List<Battery> validateBatteries(List<Battery> values) {
   for (final battery in values) {
     final id = battery.id.trim();
     if (id.isEmpty) {
-      throw const FormatException(
+      throw const UserVisibleFormatException(
         'Enter a battery ID or remove the empty row.',
       );
     }
     if (id.startsWith('#')) {
-      throw const FormatException('Battery IDs cannot start with #.');
+      throw const UserVisibleFormatException(
+        'Battery IDs cannot start with #.',
+      );
     }
     if (!ids.add(id)) {
-      throw const FormatException('Battery IDs must be unique.');
+      throw const UserVisibleFormatException('Battery IDs must be unique.');
     }
     result.add(Battery(id: id, isMain: battery.isMain));
   }

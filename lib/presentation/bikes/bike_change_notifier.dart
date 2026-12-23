@@ -1,3 +1,4 @@
+import 'package:ebike_admin/core/errors/user_visible_error.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ebike_admin/domain/entities/bike.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
@@ -19,14 +20,23 @@ class BikeChangeState {
   });
   String get title =>
       selected == null ? 'Return Bike' : 'Confirm Bike Assignment';
-  String get prompt => selected == null
-      ? 'Return ${client.bikeNumber}?'
-      : 'Assign ${selected!.id} to ${client.username}?';
+  String? get prompt =>
+      selected == null ? null : 'Assign ${selected!.id} to ${client.username}?';
   bool get showReturnedStatus => client.bikeNumber.isNotEmpty;
-  String get returnedBikeLabel => 'Returned bike: ${client.bikeNumber}';
+  String get returnedBikeLabel => selected == null
+      ? 'Bike ID: ${client.bikeNumber}'
+      : 'Returned bike: ${client.bikeNumber}';
+  String get notificationHint => selected == null
+      ? 'The rider will receive a notification after the bike is returned.'
+      : 'A message will be added to the rider’s history.';
   bool get canInteract => !request.isLoading;
   String get confirmLabel => request.isLoading ? 'Saving…' : 'Confirm';
-  String? get error => request.hasError ? '${request.error}' : null;
+  String? get error => request.hasError
+      ? userErrorMessage(
+          request.error,
+          'Could not update the bike assignment. Please try again.',
+        )
+      : null;
   BikeChangeState copyWith({
     BikeStatus? returnedStatus,
     AsyncValue<void>? request,

@@ -16,6 +16,29 @@ void main() {
     mainBatteryId: 'B',
     status: BikeStatus.rented,
   );
+  test('Bike handle index skips empty and ambiguous records and only used for rented bikes', () {
+    final riders = [
+      ClientModel(id: 'r', username: '@rider', bikeNumber: 'a'),
+      ClientModel(id: 'b1', username: 'one', bikeNumber: 'B'),
+      ClientModel(id: 'b2', username: '', bikeNumber: 'b'),
+      ClientModel(id: 'c', username: '', bikeNumber: 'C'),
+    ];
+    final index = assignedBikeHandles(riders);
+    expect(index, {'A': '@rider'});
+    expect(BikeRowView.inList(bike, index).assignedUsername, '@rider');
+    expect(
+      BikeRowView.inList(
+        const Bike(
+          id: 'A',
+          color: 'white',
+          mainBatteryId: '',
+          status: BikeStatus.available,
+        ),
+        index,
+      ).assignedUsername,
+      isNull,
+    );
+  });
   test('rented row provides existing visual mapping and assigned section', () {
     const row = BikeRowView(bike);
     expect(row.status.label, 'Rented');
@@ -80,30 +103,22 @@ void main() {
     expect(picker.title, 'Choose an Available Bike');
   });
 
-  test(
-    'editor state keeps status read-only and availability feedback separate',
-    () {
-      const editor = BikeEditorState(
-        editing: true,
-        color: 'white',
-        status: BikeStatus.rented,
-      );
-      expect(editor.idReadOnly, isTrue);
-      expect(editor.statusReadOnly, isTrue);
-      expect(editor.canSave, isTrue);
-      final existing = editor.copyWith(idRequest: const AsyncData(false));
-      expect(existing.canSave, isFalse);
-      expect(existing.availabilityColor, Colors.red);
-      expect(
-        existing.availability,
-        'Already exists. Please use a different ID.',
-      );
-      final saving = editor.copyWith(saveRequest: const AsyncLoading<void>());
-      expect(saving.canSave, isFalse);
-      expect(saving.fieldsEnabled, isFalse);
-      expect(saving.saveLabel, 'Saving…');
-    },
-  );
+  test('add-bike state keeps availability feedback and saving separate', () {
+    const editor = BikeEditorState(
+      color: 'white',
+      status: BikeStatus.available,
+    );
+    expect(editor.idReadOnly, isFalse);
+    expect(editor.canSave, isTrue);
+    final existing = editor.copyWith(idRequest: const AsyncData(false));
+    expect(existing.canSave, isFalse);
+    expect(existing.availabilityColor, Colors.red);
+    expect(existing.availability, 'Already exists. Please use a different ID.');
+    final saving = editor.copyWith(saveRequest: const AsyncLoading<void>());
+    expect(saving.canSave, isFalse);
+    expect(saving.fieldsEnabled, isFalse);
+    expect(saving.saveLabel, 'Saving…');
+  });
 
   test(
     'change state prepares return vs assignment prompts and disabled state',
@@ -120,7 +135,12 @@ void main() {
       expect(change.returnedBikeLabel, 'Returned bike: OLD-1');
       final returning = BikeChangeState(client: client, selected: null);
       expect(returning.title, 'Return Bike');
-      expect(returning.prompt, 'Return OLD-1?');
+      expect(returning.prompt, isNull);
+      expect(returning.returnedBikeLabel, 'Bike ID: OLD-1');
+      expect(
+        returning.notificationHint,
+        'The rider will receive a notification after the bike is returned.',
+      );
       expect(
         returning.copyWith(request: const AsyncLoading<void>()).canInteract,
         isFalse,

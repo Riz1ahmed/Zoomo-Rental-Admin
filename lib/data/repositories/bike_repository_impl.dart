@@ -23,19 +23,8 @@ class BikeRepositoryImpl implements BikeRepository {
     String notes = '',
   }) => source.createBike(id: id, color: color, status: status, notes: notes);
   @override
-  Future<void> updateBike(
-    Bike original, {
-    required String color,
-    required String mainBatteryId,
-    required BikeStatus status,
-    required String notes,
-  }) => source.updateBike(
-    original,
-    color: color,
-    mainBatteryId: mainBatteryId,
-    status: status,
-    notes: notes,
-  );
+  Future<void> updateBikeNotes(Bike original, String notes) =>
+      source.updateBikeNotes(original, notes);
   @override
   Future<void> updateBikeStatus(Bike original, BikeStatus status) =>
       source.updateBikeStatus(original, status);

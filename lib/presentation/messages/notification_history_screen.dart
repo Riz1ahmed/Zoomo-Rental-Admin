@@ -1,3 +1,4 @@
+import 'package:ebike_admin/presentation/common/username_display.dart';
 import 'package:ebike_admin/presentation/common/query_providers.dart';
 import 'package:ebike_admin/presentation/common/route_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -106,10 +107,7 @@ class _NotificationHistoryScreenState
                         for (final client in view.clients)
                           DropdownMenuItem(
                             value: client.id,
-                            child: Text(
-                              client.label,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            child: RiderIdentityText(identity: client.identity),
                           ),
                       ],
                       onChanged: (value) =>
@@ -137,7 +135,7 @@ class _NotificationHistoryScreenState
 class _NotificationHistoryList extends ConsumerStatefulWidget {
   final AdminRepository firestore;
   final List<String> clientIds;
-  final Map<String, String> names;
+  final Map<String, RiderIdentity> names;
 
   const _NotificationHistoryList({
     super.key,

@@ -99,9 +99,14 @@ void main() {
       expect(find.text('December 2026'), findsOneWidget);
       expect(find.text('€150'), findsOneWidget);
       final name = find.text('Alice').first;
-      final username = find.text('@alice').first;
+      final username = find
+          .byWidgetPredicate(
+            (widget) => widget is Text && widget.data == '@alice',
+          )
+          .first;
       expect(tester.widget<Text>(name).style!.fontWeight, FontWeight.w700);
       expect(tester.widget<Text>(username).style!.fontWeight, FontWeight.w400);
+      expect(tester.widget<Text>(username).style!.fontStyle, FontStyle.italic);
       expect(find.text('Alice (alice)'), findsNothing);
       expect(find.text('Confirmed: 20/12/26, 03:19'), findsOneWidget);
       expect(find.textContaining('Due:'), findsNothing);

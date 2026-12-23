@@ -45,8 +45,14 @@ void main() {
         bikeNumber: 'A',
       ),
     );
-    expect(row.title, 'alice');
-    expect(row.subtitle, '123 • Bike: A');
+    expect(row.title, '@alice');
+    expect(row.subtitle, 'A');
+    expect(
+      ClientListRowView.fromClient(
+        client('unassigned', ClientStatus.active, phone: '123'),
+      ).subtitle,
+      isEmpty,
+    );
     expect(row.badge.label, 'Needs Confirmation');
     expect(row.badge.color, AppColors.warning);
     expect(
@@ -87,7 +93,7 @@ void main() {
       expect(c.read(p).canDelete, true);
       expect(await n.delete(() async => throw StateError('Changed')), false);
       expect(c.read(p).request.hasError, true);
-      expect(c.read(p).error, 'Changed');
+      expect(c.read(p).error, startsWith('Unable to confirm deletion.'));
       expect(c.read(p).canDelete, true);
       expect(await n.delete(() async {}), true);
       sub.close();

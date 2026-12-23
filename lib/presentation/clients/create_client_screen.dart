@@ -1,3 +1,4 @@
+import 'package:ebike_admin/core/utils/username_utils.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ebike_admin/presentation/clients/create_client_notifier.dart';
 import 'package:flutter/material.dart';
@@ -130,6 +131,8 @@ class _CreateClientScreenState extends ConsumerState<CreateClientScreen> {
                   const SizedBox(height: 4),
                   TextFormField(
                     controller: _usernameCtrl,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    textCapitalization: TextCapitalization.none,
                     autocorrect: false,
                     enableSuggestions: false,
                     enabled: state.fieldsEnabled,
@@ -142,6 +145,11 @@ class _CreateClientScreenState extends ConsumerState<CreateClientScreen> {
                     ),
                     onChanged: (_) => _notifier.clearUsernameError(),
                     validator: _notifier.validateUsername,
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    usernameCharactersHint,
+                    style: TextStyle(color: RentalDesign.muted, fontSize: 12),
                   ),
                   const SizedBox(height: 14),
                   const Text(

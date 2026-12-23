@@ -1,3 +1,4 @@
+import 'package:ebike_admin/domain/repositories/admin_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ebike_admin/domain/entities/bike.dart';
 import 'package:ebike_admin/domain/repositories/bike_repository.dart';
@@ -6,7 +7,7 @@ import 'package:ebike_admin/presentation/common/query_providers.dart';
 
 import 'bike_view_state.dart';
 
-typedef BikeListArgs = (Object, BikeRepository, bool);
+typedef BikeListArgs = (Object, BikeRepository, bool, AdminRepository);
 typedef BikeListState = ({String search, BikeStatus? status});
 final bikeListProvider = NotifierProvider.autoDispose
     .family<BikeListNotifier, BikeListState, BikeListArgs>(
@@ -56,11 +57,21 @@ final bikeListViewProvider = Provider.autoDispose
       final filter = ref.watch(bikeListProvider(args));
       final bikes = ref.watch(bikesProvider(args.$2));
       final notifier = ref.read(bikeListProvider(args).notifier);
+      final filtered = bikes.whenData(notifier.filtered);
+      final riders = args.$3 ? null : ref.watch(clientsProvider(args.$4));
+      final assigned =
+          riders != null &&
+              !riders.isLoading &&
+              !riders.hasError &&
+              riders.hasValue
+          ? assignedBikeHandles(riders.value!)
+          : const <String, String>{};
       return BikeListViewState(
         picking: args.$3,
         status: filter.status,
-        rows: bikes.whenData(
-          (items) => notifier.filtered(items).map(BikeRowView.new).toList(),
+        rows: filtered.whenData(
+          (items) =>
+              items.map((bike) => BikeRowView.inList(bike, assigned)).toList(),
         ),
       );
     });

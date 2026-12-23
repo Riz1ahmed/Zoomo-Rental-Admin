@@ -1,3 +1,4 @@
+import 'package:ebike_admin/core/errors/user_visible_error.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ebike_admin/presentation/common/query_providers.dart';
 
@@ -6,7 +7,12 @@ class LoginState {
   final bool obscurePassword;
   const LoginState(this.request, this.obscurePassword);
   bool get loading => request.isLoading;
-  String? get error => request.error?.toString();
+  String? get error => request.hasError
+      ? userErrorMessage(
+          request.error,
+          'Could not log in. Check your connection and try again.',
+        )
+      : null;
   String get passwordTooltip =>
       obscurePassword ? 'Show password' : 'Hide password';
 }
@@ -26,7 +32,10 @@ class LoginNotifier extends Notifier<LoginState> {
     password = password.trim();
     if (username.isEmpty || password.isEmpty) {
       state = LoginState(
-        AsyncError('Enter your username and password.', StackTrace.current),
+        AsyncError(
+          UserVisibleStateError('Enter your username and password.'),
+          StackTrace.current,
+        ),
         state.obscurePassword,
       );
       return false;
@@ -39,17 +48,17 @@ class LoginNotifier extends Notifier<LoginState> {
         state = LoginState(
           ok
               ? const AsyncData(true)
-              : AsyncError('Invalid username or password.', StackTrace.current),
+              : AsyncError(
+                  UserVisibleStateError('Invalid username or password.'),
+                  StackTrace.current,
+                ),
           state.obscurePassword,
         );
       }
       return ok;
     } catch (e, stack) {
       if (ref.mounted) {
-        state = LoginState(
-          AsyncError('Something went wrong: $e', stack),
-          state.obscurePassword,
-        );
+        state = LoginState(AsyncError(e, stack), state.obscurePassword);
       }
       return false;
     }

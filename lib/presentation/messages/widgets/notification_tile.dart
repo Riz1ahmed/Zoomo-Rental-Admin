@@ -1,3 +1,4 @@
+import 'package:ebike_admin/presentation/common/username_display.dart';
 import 'package:ebike_admin/presentation/common/widgets/rental_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:ebike_admin/presentation/messages/message_history_view.dart';
@@ -11,7 +12,7 @@ class NotificationTile extends StatelessWidget {
   NotificationTile({
     super.key,
     required ClientNotification notification,
-    required String recipient,
+    required RiderIdentity recipient,
   }) : view = NotificationTileView.fromNotification(notification, recipient);
 
   const NotificationTile.view({super.key, required this.view});
@@ -25,8 +26,10 @@ class NotificationTile extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              view.recipientLabel,
+            RiderIdentityText(
+              identity: view.recipient,
+              prefix: 'To: ',
+              maxLines: null,
               style: const TextStyle(color: AppColors.primaryDark),
             ),
             const SizedBox(height: 4),
@@ -44,7 +47,7 @@ class NotificationTile extends StatelessWidget {
           ],
         ),
         actions: [
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('Close'),
           ),
@@ -124,10 +127,9 @@ class NotificationTile extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      view.recipientLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    RiderIdentityText(
+                      identity: view.recipient,
+                      prefix: 'To: ',
                       style: const TextStyle(
                         color: AppColors.primaryDark,
                         fontSize: 12,

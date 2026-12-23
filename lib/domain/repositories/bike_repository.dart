@@ -12,13 +12,7 @@ abstract interface class BikeRepository {
     required BikeStatus status,
     String notes = '',
   });
-  Future<void> updateBike(
-    Bike original, {
-    required String color,
-    required String mainBatteryId,
-    required BikeStatus status,
-    required String notes,
-  });
+  Future<void> updateBikeNotes(Bike original, String notes);
   Future<void> updateBikeStatus(Bike original, BikeStatus status);
   Future<void> deleteBike(String id, {Bike? expectedBike});
   Future<void> changeBike({

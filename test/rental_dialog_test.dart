@@ -1,3 +1,4 @@
+import 'package:ebike_admin/presentation/common/rental_design.dart';
 import 'package:ebike_admin/presentation/common/theme.dart';
 import 'package:ebike_admin/presentation/common/widgets/confirmation_dialog.dart';
 import 'package:ebike_admin/presentation/common/widgets/rental_dialog.dart';
@@ -39,6 +40,38 @@ void main() {
       }
 
       await open();
+      final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
+      final secondary = find.widgetWithText(OutlinedButton, 'Keep');
+      final primary = find.widgetWithText(FilledButton, 'Remove');
+      final theme = Theme.of(tester.element(secondary));
+      expect(dialog.backgroundColor, RentalDesign.surface);
+      expect(dialog.surfaceTintColor, Colors.transparent);
+      expect(dialog.titleTextStyle!.fontWeight, FontWeight.w800);
+      expect(dialog.titleTextStyle!.color, RentalDesign.ink);
+      expect(
+        (dialog.shape! as RoundedRectangleBorder).side.color,
+        RentalDesign.border,
+      );
+      expect(
+        theme.outlinedButtonTheme.style!.minimumSize!.resolve({})!.height,
+        48,
+      );
+      expect(
+        theme.filledButtonTheme.style!.backgroundColor!.resolve({}),
+        RentalDesign.lime,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(primary)
+            .style!
+            .backgroundColor!
+            .resolve({}),
+        RentalDesign.danger,
+      );
+      expect(
+        tester.getRect(primary).width,
+        closeTo(tester.getRect(secondary).width, 0.5),
+      );
       await tester.tap(find.text('Keep'));
       await tester.pumpAndSettle();
       expect(result, false);

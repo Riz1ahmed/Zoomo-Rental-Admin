@@ -1,3 +1,4 @@
+import 'package:ebike_admin/presentation/common/username_display.dart';
 import 'package:ebike_admin/presentation/messages/message_history_view.dart';
 
 import 'dart:convert';
@@ -5,7 +6,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
-import 'package:ebike_admin/domain/entities/client_notification.dart';
 import 'package:ebike_admin/domain/repositories/admin_repository.dart';
 import 'package:ebike_admin/domain/usecases/auth_usecases.dart';
 import 'package:ebike_admin/core/di/dependencies.dart';
@@ -108,7 +108,7 @@ class DashboardView {
   DashboardSummaryView get archiveCard =>
       summaries.firstWhere((s) => s.isArchive);
   final List<String> clientIds;
-  final Map<String, String> clientNames;
+  final Map<String, RiderIdentity> clientNames;
   final String messageScopeKey;
   const DashboardView(
     this.summaries,
@@ -131,7 +131,7 @@ class DashboardView {
       List.unmodifiable(ids),
       Map.unmodifiable({
         for (final client in clients)
-          client.id: notificationClientLabel(client),
+          client.id: RiderIdentity(client.fullName, client.username),
       }),
       jsonEncode([...ids]..sort()),
     );
@@ -154,7 +154,7 @@ final dashboardLogoutProvider = Provider.autoDispose
 final dashboardRecentViewProvider = Provider.autoDispose
     .family<
       AsyncValue<List<NotificationTileView>>,
-      ((AdminRepository, List<String>), Map<String, String>)
+      ((AdminRepository, List<String>), Map<String, RiderIdentity>)
     >(
       (ref, args) => ref
           .watch(recentMessagesProvider(args.$1))

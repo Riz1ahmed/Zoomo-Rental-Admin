@@ -28,27 +28,15 @@ class BikeUseCases {
         .toList();
   }
 
-  Future<void> save({
-    Bike? original,
+  Future<void> create({
     required String id,
     required String color,
-    required String mainBatteryId,
     required BikeStatus status,
     required String notes,
-  }) => original == null
-      ? repository.createBike(
-          id: id,
-          color: color,
-          status: status,
-          notes: notes,
-        )
-      : repository.updateBike(
-          original,
-          color: color,
-          mainBatteryId: mainBatteryId,
-          status: status,
-          notes: notes,
-        );
+  }) =>
+      repository.createBike(id: id, color: color, status: status, notes: notes);
+  Future<void> updateNotes(Bike bike, String notes) =>
+      repository.updateBikeNotes(bike, notes);
   static bool canChangeStatus(Bike bike) => bike.status != BikeStatus.rented;
   Future<void> updateStatus(Bike bike, BikeStatus status) =>
       repository.updateBikeStatus(bike, status);

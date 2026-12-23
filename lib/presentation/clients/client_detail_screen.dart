@@ -152,7 +152,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
       identifier: client.username,
       explanation: 'The account will be permanently removed.',
       bulletPoints: const [
-        'Uploaded documents and push registrations will be cleaned up on the server.',
+        'The rider’s uploaded documents will be removed and they will stop receiving notifications.',
         'An assigned bike will become Unavailable for inspection.',
         'Payment and message history will remain.',
         'This username cannot be reused.',
@@ -162,7 +162,9 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
     if (!mounted) return;
     _notifier.setSaving(false);
     if (deleted) {
-      _feedback('Rider deleted. Server cleanup will finish automatically.');
+      _feedback(
+        'Rider deleted. Their documents will be removed automatically.',
+      );
       Navigator.pop(context);
     }
   }
@@ -224,11 +226,13 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              view.title,
+              view.hasFullName ? view.title : view.usernameLabel,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              style: view.hasFullName
+                  ? const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)
+                  : usernameTextStyle.copyWith(fontSize: 18),
             ),
-            if (view.usernameLabel.isNotEmpty)
+            if (view.hasFullName && view.usernameLabel.isNotEmpty)
               Text(
                 view.usernameLabel,
                 maxLines: 1,
@@ -329,6 +333,15 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                       key: const ValueKey('account-status-menu'),
                       enabled: !state.busy,
                       icon: const Icon(Icons.more_vert, color: Colors.white),
+                      padding: EdgeInsets.zero,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        fixedSize: const Size(48, 48),
+                        padding: EdgeInsets.zero,
+                        alignment: Alignment.centerRight,
+                        visualDensity: VisualDensity.standard,
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                      ),
                       tooltip: 'Account actions',
                       itemBuilder: (_) => [
                         if (view.showToggleBlock)
@@ -470,8 +483,9 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
                 color: RentalDesign.border,
               ),
               DetailHeading(
+                key: const ValueKey('edit-batteries-heading'),
                 title: 'Batteries (${view.batteriesCount})',
-                action: 'Edit batteries',
+                action: 'Edit',
                 onPressed: state.busy
                     ? null
                     : () => showDialog<void>(
@@ -690,7 +704,7 @@ class _DocumentRow extends StatelessWidget {
               ),
             ),
           ),
-          child: const Text('Open'),
+          child: const Text('Preview'),
         ),
       ],
     ],

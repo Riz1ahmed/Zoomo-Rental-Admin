@@ -1,3 +1,4 @@
+import 'package:ebike_admin/presentation/common/username_display.dart';
 import 'package:flutter/material.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
 import 'package:ebike_admin/presentation/common/theme.dart';
@@ -44,12 +45,14 @@ class ClientStatusBadgeView {
 class ClientListRowView {
   final String id, title, subtitle, initials;
   final ClientStatusBadgeView badge;
+  final bool usernameOnly;
   const ClientListRowView(
     this.id,
     this.title,
     this.subtitle,
     this.badge,
     this.initials,
+    this.usernameOnly,
   );
   factory ClientListRowView.fromClient(ClientModel client) {
     final title = client.fullName.isEmpty ? client.username : client.fullName;
@@ -61,16 +64,13 @@ class ClientListRowView {
         .take(2)
         .map((part) => part.characters.first.toUpperCase())
         .join();
-    final details = [
-      if (client.phone.isNotEmpty) client.phone,
-      if (client.bikeNumber.isNotEmpty) 'Bike: ${client.bikeNumber}',
-    ];
     return ClientListRowView(
       client.id,
-      title,
-      details.isEmpty ? 'No bike assigned' : details.join(' • '),
+      client.fullName.isEmpty ? usernameDisplay(client.username) : title,
+      client.bikeNumber.trim(),
       ClientStatusBadgeView.fromStatus(client.status),
       initials.isEmpty ? '?' : initials,
+      client.fullName.isEmpty,
     );
   }
 }

@@ -149,7 +149,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final open = find.widgetWithText(TextButton, 'Open');
+      final open = find.widgetWithText(TextButton, 'Preview');
       await _scrollTo(tester, open);
       await tester.ensureVisible(open);
       await tester.tap(open);
@@ -193,6 +193,10 @@ void main() {
         expect(
           tester.widget<Text>(find.text('@example')).style!.fontWeight,
           FontWeight.w400,
+        );
+        expect(
+          tester.widget<Text>(find.text('@example')).style!.fontStyle,
+          FontStyle.italic,
         );
         final assigned = find.text('Assigned bike'),
             personal = find.text('Rider information');
@@ -341,8 +345,10 @@ void main() {
         expect(tester.getRect(docCard).left, closeTo(outer.left, 0.5));
         expect(tester.getRect(document).left, closeTo(left, 0.5));
         expect(tester.getRect(find.text('1/3')).right, closeTo(right, 0.5));
-        expect(tester.getRect(find.text('Open')).right, closeTo(right, 0.5));
-        final action = tester.getRect(find.widgetWithText(TextButton, 'Open'));
+        expect(tester.getRect(find.text('Preview')).right, closeTo(right, 0.5));
+        final action = tester.getRect(
+          find.widgetWithText(TextButton, 'Preview'),
+        );
         expect(action.width, greaterThanOrEqualTo(48));
         expect(action.height, greaterThanOrEqualTo(48));
         final icon = find.descendant(
@@ -414,6 +420,15 @@ void main() {
           closeTo(18, 1),
           reason: 'menu must be flush right at width $width',
         );
+        final dots = find.descendant(
+          of: find.byKey(const ValueKey('account-status-menu')),
+          matching: find.byIcon(Icons.more_vert),
+        );
+        final dotsRect = tester.getRect(dots);
+        expect(dotsRect.right, closeTo(bannerRect.right - 18, 1));
+        expect(actionsRect.width, greaterThanOrEqualTo(48));
+        expect(actionsRect.height, greaterThanOrEqualTo(48));
+        expect(dotsRect.center.dy, closeTo(labelRect.center.dy, 1));
         expect(
           find.descendant(of: badge, matching: find.text('Active')),
           findsOneWidget,
@@ -526,7 +541,7 @@ void main() {
       expect(service.client.status, ClientStatus.active);
       expect(
         find.text(
-          'Rider confirmed — dashboard is now unlocked. Notification queued.',
+          'Rider confirmed. They can now open their dashboard. The rider has a new notification.',
         ),
         findsOneWidget,
       );
@@ -620,7 +635,16 @@ void main() {
       );
       expect(service.lastUpdate, isNull);
       expect(find.byType(PersonalEditor), findsOneWidget);
+      await tester.enterText(phone, '+123456789');
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(phone).controller!.text, '+123456789');
+      expect(find.text('Minimum 10 digits required.'), findsOneWidget);
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(service.lastUpdate, isNull);
       await tester.enterText(phone, '+123456789012345');
+      await tester.pumpAndSettle();
+      expect(find.text('Minimum 10 digits required.'), findsNothing);
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
       expect(service.lastUpdate, {'phone': '+123456789012345'});
@@ -644,7 +668,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final edit = find.text('Edit batteries');
+      final edit = find.descendant(
+        of: find.byKey(const ValueKey('edit-batteries-heading')),
+        matching: find.text('Edit'),
+      );
       await _scrollTo(tester, edit);
       await tester.ensureVisible(edit);
       await tester.tap(edit);
@@ -704,7 +731,10 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final edit = find.text('Edit batteries');
+        final edit = find.descendant(
+          of: find.byKey(const ValueKey('edit-batteries-heading')),
+          matching: find.text('Edit'),
+        );
         await _scrollTo(tester, edit);
         await tester.ensureVisible(edit);
         await tester.tap(edit);
@@ -793,7 +823,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(service.statusCalls, 1);
       expect(service.client.status, ClientStatus.blocked);
-      expect(find.text('Rider blocked. Notification queued.'), findsOneWidget);
+      expect(
+        find.text('Rider blocked. The rider has a new notification.'),
+        findsOneWidget,
+      );
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       await open('Unblock');
@@ -807,8 +840,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(service.statusCalls, 2);
       expect(service.client.status, ClientStatus.blocked);
-      expect(find.text('Status update rejected.'), findsOneWidget);
-      expect(find.text('Rider unblocked. Notification queued.'), findsNothing);
+      expect(
+        find.text('Could not change the account status. Please try again.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Rider unblocked. The rider has a new notification.'),
+        findsNothing,
+      );
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       service.failStatus = false;
@@ -818,7 +857,7 @@ void main() {
       expect(service.statusCalls, 3);
       expect(service.client.status, ClientStatus.active);
       expect(
-        find.text('Rider unblocked. Notification queued.'),
+        find.text('Rider unblocked. The rider has a new notification.'),
         findsOneWidget,
       );
     },

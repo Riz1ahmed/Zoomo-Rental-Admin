@@ -1,3 +1,4 @@
+import 'package:ebike_admin/core/errors/user_visible_error.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// The request itself uses Riverpod's loading/data/error representation.
@@ -5,7 +6,12 @@ class ActionState {
   final AsyncValue<void> request;
   const ActionState(this.request);
   bool get busy => request.isLoading;
-  String? get error => request.error?.toString();
+  String? get error => request.hasError
+      ? userErrorMessage(
+          request.error,
+          'Could not save your changes. Please try again.',
+        )
+      : null;
 }
 
 final actionProvider = NotifierProvider.autoDispose

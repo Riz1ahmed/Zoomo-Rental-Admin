@@ -1,3 +1,4 @@
+import 'package:ebike_admin/core/errors/user_visible_error.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ebike_admin/domain/usecases/client_usecases.dart';
 import 'package:ebike_admin/domain/repositories/admin_repository.dart';
@@ -30,7 +31,10 @@ class CreateClientState {
       ? 'This username is already taken.'
       : null;
   String? get generalError => request.hasError && usernameTakenError == null
-      ? 'Error: ${request.error}'
+      ? userErrorMessage(
+          request.error,
+          'Could not create the rider. Check your connection and try again.',
+        )
       : null;
 }
 
@@ -62,7 +66,10 @@ class CreateClientNotifier extends Notifier<CreateClientState> {
     final validationError = validateClientUsername(username);
     if (validationError != null) {
       state = CreateClientState(
-        AsyncError(ArgumentError(validationError), StackTrace.current),
+        AsyncError(
+          UserVisibleArgumentError(validationError),
+          StackTrace.current,
+        ),
         state.obscurePassword,
       );
       return null;

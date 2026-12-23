@@ -135,10 +135,7 @@ class _PaymentHistoryScreenState extends ConsumerState<PaymentHistoryScreen> {
                         for (final client in view.clients)
                           DropdownMenuItem(
                             value: client.id,
-                            child: Text(
-                              client.label,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            child: RiderIdentityText(identity: client.identity),
                           ),
                       ],
                       onChanged: (value) =>
@@ -358,7 +355,10 @@ class _PaymentTile extends StatelessWidget {
                       style: usernameTextStyle,
                     ),
                   if (record.deletedClient)
-                    const Text('Deleted rider', style: usernameTextStyle),
+                    const Text(
+                      'Deleted rider',
+                      style: TextStyle(color: RentalDesign.muted, fontSize: 12),
+                    ),
                   const SizedBox(height: 5),
                   Text(
                     record.subtitle,

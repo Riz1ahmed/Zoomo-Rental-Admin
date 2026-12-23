@@ -16,9 +16,9 @@ class LoginHero extends StatelessWidget {
           children: [
             const Positioned.fill(child: CustomPaint(painter: _RoadLines())),
             Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 230),
+                constraints: const BoxConstraints(minHeight: 222),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -39,7 +39,7 @@ class LoginHero extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 26),
+                    const SizedBox(height: 22),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 18,

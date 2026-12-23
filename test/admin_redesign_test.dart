@@ -1,3 +1,6 @@
+import 'package:url_launcher/url_launcher.dart';
+import 'package:ebike_admin/presentation/auth/developer_credit.dart';
+import 'package:ebike_admin/presentation/auth/login_hero.dart';
 import 'package:ebike_admin/presentation/common/widgets/cycle_admin_logo.dart';
 import 'package:ebike_admin/presentation/common/widgets/admin_bottom_safe_area.dart';
 import 'package:ebike_admin/presentation/dashboard/dashboard_screen.dart';
@@ -27,6 +30,7 @@ import 'package:ebike_admin/core/di/dependencies.dart';
 import 'package:ebike_admin/presentation/auth/login_screen.dart';
 import 'package:ebike_admin/presentation/common/theme.dart';
 import 'package:ebike_admin/presentation/common/rental_amount.dart';
+import 'package:ebike_admin/presentation/common/widgets/rental_status_chip.dart';
 
 class _BikeRepository implements BikeRepository {
   @override
@@ -89,6 +93,20 @@ class _Repository implements AdminRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _StatusListRepository extends _Repository {
+  @override
+  Stream<List<ClientModel>> watchClients() => Stream.value([
+    for (final status in ClientStatus.values)
+      ClientModel(
+        id: status.name,
+        username: status.name,
+        fullName: 'Long example rider name ${status.name}',
+        bikeNumber: 'ZM-102',
+        status: status,
+      ),
+  ]);
+}
+
 class _Session implements SessionRepository {
   @override
   String? lastUsername;
@@ -145,6 +163,118 @@ void main() {
       expect(formatEuroAmount('Amount not set'), 'Amount not set');
     },
   );
+  testWidgets('Rider badges retain the full label and share the right edge', (
+    tester,
+  ) async {
+    // Flutter's test-only Ahem font is much wider than Android Roboto. Load
+    // Flutter's bundled Roboto to exercise actual phone typography.
+    await tester.runAsync(() async {
+      final font = File(
+        '${File(Platform.resolvedExecutable).parent.parent.parent.path}/material_fonts/Roboto-Medium.ttf',
+      );
+      final loader = FontLoader('StatusTestRoboto');
+      loader.addFont(
+        font.readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+      );
+      await loader.load();
+    });
+    final theme = buildAppTheme();
+    final repo = _StatusListRepository();
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    for (final width in [320.0, 360.0, 390.0]) {
+      for (final scale in [1.0]) {
+        tester.view.physicalSize = Size(width, 1200);
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: theme.copyWith(
+                textTheme: theme.textTheme.apply(
+                  fontFamily: 'StatusTestRoboto',
+                ),
+              ),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: ClientListScreen(firestore: repo, showNavigation: false),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        for (final label in [
+          'Needs Confirmation',
+          'Active',
+          'Blocked',
+          'Info Pending',
+          'Inactive',
+        ]) {
+          if (label == 'Inactive') {
+            await tester.tap(find.widgetWithText(ChoiceChip, 'Inactive'));
+            await tester.pumpAndSettle();
+          }
+          final badge = find.widgetWithText(RentalStatusChip, label);
+          expect(badge, findsOneWidget);
+          final text = find.descendant(of: badge, matching: find.text(label));
+          final rect = tester.getRect(badge);
+          expect(rect.right, closeTo(width - 32, 1));
+          expect(tester.widget<Text>(text).textAlign, TextAlign.center);
+          expect(tester.getCenter(text).dx, closeTo(rect.center.dx, 0.5));
+          final paragraph = tester.renderObject<RenderParagraph>(text);
+          final style = paragraph.text.style!;
+          final painter = TextPainter(
+            text: TextSpan(text: label, style: style),
+            textDirection: TextDirection.ltr,
+            textScaler: TextScaler.linear(scale),
+          )..layout();
+          if (scale == 1) {
+            expect(
+              tester.getSize(text).height,
+              closeTo(painter.height, 1),
+              reason: '$label must be one line at $width',
+            );
+          }
+          painter.dispose();
+        }
+        await tester.tap(find.widgetWithText(ChoiceChip, 'All riders'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
+  testWidgets(
+    'Long status at enlarged text scale wraps centered without clipping',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+            child: Scaffold(
+              body: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 149),
+                  child: const RentalStatusChip(label: 'Needs Confirmation'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final badge = find.byType(RentalStatusChip);
+      final label = find.text('Needs Confirmation');
+      expect(tester.widget<Text>(label).textAlign, TextAlign.center);
+      expect(
+        tester.getCenter(label).dx,
+        closeTo(tester.getCenter(badge).dx, .5),
+      );
+      expect(tester.getSize(badge).height, greaterThan(40));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'Dashboard logout requires explicit confirmation, cancel preserves session',
     (tester) async {
@@ -437,6 +567,159 @@ void main() {
     },
   );
   testWidgets(
+    'Compact login hero preserves large text and keyboard-safe scrolling',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetViewInsets);
+      for (final (width, height, scale) in [
+        (390.0, 844.0, 1.0),
+        (320.0, 640.0, 1.0),
+        (320.0, 640.0, 1.6),
+      ]) {
+        tester.view.physicalSize = Size(width, height);
+        await tester.pumpWidget(
+          ProviderScope(
+            key: ValueKey((width, scale)),
+            overrides: [
+              sessionRepositoryProvider.overrideWithValue(_Session()),
+            ],
+            child: MaterialApp(
+              theme: buildAppTheme(),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: const LoginScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final hero = find.byType(LoginHero);
+        if (scale == 1) expect(tester.getSize(hero).height, 262);
+        expect(
+          tester
+              .getRect(find.text('Manage your fleet with confidence.'))
+              .bottom,
+          lessThanOrEqualTo(tester.getRect(hero).bottom - 20),
+        );
+        expect(
+          tester.getRect(find.byType(CycleAdminLogo)).top,
+          greaterThanOrEqualTo(tester.getRect(hero).top + 20),
+        );
+        tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+        await tester.pumpAndSettle();
+        final footer = find.byType(DeveloperCredit);
+        await tester.ensureVisible(footer);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(footer).bottom, lessThanOrEqualTo(height - 260));
+        expect(tester.takeException(), isNull);
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets(
+    'Login developer credit stays right-aligned, scrollable and opens the exact external URL',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetViewInsets);
+      addTearDown(tester.view.resetPadding);
+      for (final (width, height) in [(390.0, 844.0), (320.0, 640.0)]) {
+        tester.view.physicalSize = Size(width, height);
+        tester.view.padding = const FakeViewPadding(bottom: 24);
+        Uri? launched;
+        LaunchMode? openedMode;
+        bool succeed = true;
+        await tester.pumpWidget(
+          ProviderScope(
+            key: ValueKey(width),
+            overrides: [
+              sessionRepositoryProvider.overrideWithValue(_Session()),
+            ],
+            child: MaterialApp(
+              theme: buildAppTheme(),
+              home: LoginScreen(
+                websiteLauncher:
+                    (uri, {mode = LaunchMode.platformDefault}) async {
+                      launched = uri;
+                      openedMode = mode;
+                      return succeed;
+                    },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final credit = find.byType(DeveloperCredit);
+        final developer = find.text('Tricode Lab');
+        final label = find.text('Developed by');
+        final linkIcon = find.descendant(
+          of: credit,
+          matching: find.byIcon(Icons.chevron_right),
+        );
+        expect(credit, findsOneWidget);
+        expect(linkIcon, findsOneWidget);
+        expect(tester.widget<Icon>(linkIcon).size, 16);
+        await tester.ensureVisible(developer);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(label).right,
+          closeTo(tester.getRect(developer).right, 0.5),
+        );
+        expect(tester.getRect(linkIcon).right, closeTo(width - 20, 1));
+        expect(
+          tester.getCenter(linkIcon).dy,
+          closeTo(
+            (tester.getRect(label).top + tester.getRect(developer).bottom) / 2,
+            0.5,
+          ),
+        );
+        expect(
+          tester.getRect(linkIcon).left - tester.getRect(developer).right,
+          closeTo(4, 1),
+        );
+        expect(
+          tester.getRect(label).top,
+          greaterThan(tester.getRect(find.text('Login')).bottom),
+        );
+        expect(tester.getRect(developer).bottom, lessThan(height - 24));
+        if (width == 390) {
+          expect(tester.getRect(developer).bottom, greaterThan(height - 80));
+        }
+        await tester.tap(developer);
+        await tester.pumpAndSettle();
+        expect(launched.toString(), 'https://tricodelab.com');
+        expect(openedMode, LaunchMode.externalApplication);
+        launched = null;
+        await tester.tap(linkIcon);
+        await tester.pumpAndSettle();
+        expect(launched.toString(), 'https://tricodelab.com');
+        succeed = false;
+        tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(developer);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(developer).bottom, lessThan(height - 260));
+        await tester.tap(developer);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Could not open the website. Please try again.'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets(
     'Approved Admin login, dashboard, clients and single-screen creation',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -486,21 +769,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Alex Weber'), findsOneWidget);
       expect(find.text('Sara Klein'), findsOneWidget);
+      expect(find.text('ZM-102'), findsOneWidget);
+      expect(find.textContaining('Bike: ZM-102'), findsNothing);
+      expect(find.textContaining('075•••3336'), findsNothing);
+      expect(find.text('No bike assigned'), findsNothing);
       await snapshot(tester, boundary, '03-clients');
       await tester.tap(find.byTooltip('Create New Rider'));
       await tester.pumpAndSettle();
       expect(find.text('Create rider'), findsWidgets);
       await snapshot(tester, boundary, '04-create');
-      await tester.enterText(find.byType(TextFormField).at(0), '  Demo  ');
+      final usernameField = find.byType(TextFormField).at(0);
+      for (final invalid in ['Demo', 'de mo', 'de@mo', '  Demo  ']) {
+        await tester.enterText(usernameField, invalid);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TextFormField>(usernameField).controller!.text,
+          invalid,
+        );
+        expect(
+          find.text('Use small letters (a–z), numbers or underscores only.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Use small letters (a–z), numbers (0–9), or underscores (_).',
+          ),
+          findsOneWidget,
+        );
+      }
       await tester.enterText(find.byType(TextFormField).at(1), 'secret');
       await tester.tap(find.widgetWithText(ElevatedButton, 'Create rider'));
       await tester.pumpAndSettle();
       expect(repo.creations, 0);
       expect(
-        find.text('Use only letters (A-Z), numbers and underscores.'),
+        find.text('Use small letters (a–z), numbers or underscores only.'),
         findsOneWidget,
       );
-      await tester.enterText(find.byType(TextFormField).at(0), 'Demo');
+      await tester.enterText(usernameField, 'demo');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Use small letters (a–z), numbers or underscores only.'),
+        findsNothing,
+      );
       await tester.tap(find.widgetWithText(ElevatedButton, 'Create rider'));
       await tester.pumpAndSettle();
       expect(repo.creations, 1);

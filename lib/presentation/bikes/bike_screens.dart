@@ -1,3 +1,5 @@
+import 'package:ebike_admin/core/errors/user_visible_error.dart';
+import 'package:ebike_admin/presentation/common/username_display.dart';
 import 'package:ebike_admin/presentation/common/widgets/rental_dialog.dart';
 import 'package:ebike_admin/presentation/common/widgets/confirmation_dialog.dart';
 import 'package:ebike_admin/domain/usecases/bike_usecases.dart';
@@ -36,11 +38,22 @@ class BikeStatusBadge extends StatelessWidget {
 
 class BikeColorLabel extends StatelessWidget {
   final BikeColorView color;
-  const BikeColorLabel({super.key, required this.color});
+  final String? assignedUsername;
+  const BikeColorLabel({super.key, required this.color, this.assignedUsername});
   @override
-  Widget build(BuildContext context) => Text(
-    color.label,
-    style: const TextStyle(fontSize: 12, color: RentalDesign.muted),
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      style: const TextStyle(fontSize: 12, color: RentalDesign.muted),
+      children: [
+        TextSpan(text: color.label),
+        if (assignedUsername != null) ...[
+          const TextSpan(text: ' · '),
+          TextSpan(text: assignedUsername, style: usernameTextStyle),
+        ],
+      ],
+    ),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
   );
 }
 
@@ -80,7 +93,12 @@ class BikesScreen extends ConsumerStatefulWidget {
 class _BikesScreenState extends ConsumerState<BikesScreen> {
   final _instance = Object();
   late final _bikeRepository = widget.firestore.bikes;
-  late final BikeListArgs _args = (_instance, _bikeRepository, widget.picking);
+  late final BikeListArgs _args = (
+    _instance,
+    _bikeRepository,
+    widget.picking,
+    widget.firestore,
+  );
   BikeListNotifier get _notifier => ref.read(bikeListProvider(_args).notifier);
 
   @override
@@ -107,7 +125,7 @@ class _BikesScreenState extends ConsumerState<BikesScreen> {
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) =>
-                        BikeEditorScreen(service: widget.firestore.bikes),
+                        AddBikeScreen(service: widget.firestore.bikes),
                   ),
                 ),
               )
@@ -287,7 +305,10 @@ class _BikeOverviewCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  BikeColorLabel(color: bike.color),
+                  BikeColorLabel(
+                    color: bike.color,
+                    assignedUsername: bike.assignedUsername,
+                  ),
                   if (compact) ...[
                     const SizedBox(height: 5),
                     _statusWithAction(),
@@ -343,7 +364,14 @@ class _BikeDetailScreenState extends ConsumerState<BikeDetailScreen> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Unable to update status: $error')),
+          SnackBar(
+            content: Text(
+              userErrorMessage(
+                error,
+                'Could not change bike status. Please try again.',
+              ),
+            ),
+          ),
         );
       }
     }
@@ -438,15 +466,42 @@ class _BikeDetailScreenState extends ConsumerState<BikeDetailScreen> {
             ),
             const SizedBox(height: 10),
             RentalSurface(
+              onTap: () async {
+                final saved = await showDialog<bool>(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (_) => _BikeNotesDialog(
+                    repository: _bikeRepository,
+                    bike: bike.bike,
+                  ),
+                );
+                if (saved == true && context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(const SnackBar(content: Text('Notes saved')));
+                }
+              },
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Notes',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: RentalDesign.ink,
-                    ),
+                  const Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Notes',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: RentalDesign.ink,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.edit_outlined,
+                        color: RentalDesign.green,
+                        size: 20,
+                        semanticLabel: 'Edit notes',
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -456,24 +511,7 @@ class _BikeDetailScreenState extends ConsumerState<BikeDetailScreen> {
                 ],
               ),
             ),
-
             const SizedBox(height: 14),
-            // Temporarily hide editing; keep the existing workflow intact.
-            Visibility(
-              visible: false,
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Edit Bike'),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => BikeEditorScreen(
-                      service: widget.firestore.bikes,
-                      bike: bike.bike,
-                    ),
-                  ),
-                ),
-              ),
-            ),
             TextButton.icon(
               icon: const Icon(Icons.delete_outline),
               label: const Text('Delete Bike'),
@@ -521,17 +559,21 @@ class _BikeDetailScreenState extends ConsumerState<BikeDetailScreen> {
                             child: ListTile(
                               contentPadding: EdgeInsets.zero,
                               title: Text(
-                                client.title,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                                client.usernameOnly
+                                    ? usernameDisplay(client.username)
+                                    : client.title,
+                                style: client.usernameOnly
+                                    ? usernameTextStyle
+                                    : const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
                               ),
-                              subtitle: Text(
-                                client.username,
-                                style: const TextStyle(
-                                  color: RentalDesign.muted,
-                                ),
-                              ),
+                              subtitle: client.usernameOnly
+                                  ? null
+                                  : Text(
+                                      usernameDisplay(client.username),
+                                      style: usernameTextStyle,
+                                    ),
                               trailing: const Icon(
                                 Icons.chevron_right,
                                 color: RentalDesign.muted,
@@ -559,27 +601,95 @@ class _BikeDetailScreenState extends ConsumerState<BikeDetailScreen> {
   );
 }
 
-class BikeEditorScreen extends ConsumerStatefulWidget {
-  final BikeRepository service;
-  final Bike? bike;
-  const BikeEditorScreen({super.key, required this.service, this.bike});
+class _BikeNotesDialog extends ConsumerStatefulWidget {
+  final BikeRepository repository;
+  final Bike bike;
+  const _BikeNotesDialog({required this.repository, required this.bike});
+
   @override
-  ConsumerState<BikeEditorScreen> createState() => _BikeEditorScreenState();
+  ConsumerState<_BikeNotesDialog> createState() => _BikeNotesDialogState();
 }
 
-class _BikeEditorScreenState extends ConsumerState<BikeEditorScreen> {
+class _BikeNotesDialogState extends ConsumerState<_BikeNotesDialog> {
+  late final _notes = TextEditingController(text: widget.bike.notes);
+  final _action = actionProvider(Object());
+
+  @override
+  void dispose() {
+    _notes.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    try {
+      await ref
+          .read(_action.notifier)
+          .run(
+            () =>
+                BikeUseCases(widget.repository)
+                    .updateNotes(widget.bike, _notes.text),
+          );
+      if (mounted) Navigator.pop(context, true);
+    } catch (_) {
+      // The action provider displays errors without dismissing the dialog.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(_action);
+    return PopScope(
+      canPop: !state.busy,
+      child: RentalDialog(
+        title: 'Edit notes',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextFormField(
+              controller: _notes,
+              enabled: !state.busy,
+              minLines: 3,
+              maxLines: 5,
+              decoration: const InputDecoration(labelText: 'Notes (optional)'),
+            ),
+            if (state.error != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                state.error!,
+                style: const TextStyle(color: RentalDesign.danger),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: state.busy ? null : () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: state.busy ? null : _save,
+            child: Text(state.busy ? 'Saving…' : 'Save'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AddBikeScreen extends ConsumerStatefulWidget {
+  final BikeRepository service;
+  const AddBikeScreen({super.key, required this.service});
+  @override
+  ConsumerState<AddBikeScreen> createState() => _AddBikeScreenState();
+}
+
+class _AddBikeScreenState extends ConsumerState<AddBikeScreen> {
   final _form = GlobalKey<FormState>();
-  late final _id = TextEditingController(text: widget.bike?.id ?? '');
-  late final _battery = TextEditingController(
-    text: widget.bike?.mainBatteryId ?? '',
-  );
-  late final _notes = TextEditingController(text: widget.bike?.notes ?? '');
+  final _id = TextEditingController();
+  final _notes = TextEditingController();
   final _instance = Object();
-  late final _provider = bikeEditorProvider((
-    _instance,
-    widget.service,
-    widget.bike,
-  ));
+  late final _provider = bikeEditorProvider((_instance, widget.service));
   BikeEditorNotifier get _notifier => ref.read(_provider.notifier);
   BikeEditorState get _state => ref.read(_provider);
   String get _color => _state.color;
@@ -591,11 +701,7 @@ class _BikeEditorScreenState extends ConsumerState<BikeEditorScreen> {
   void _checkId(String value) => _notifier.checkId(value);
   Future<void> _save() async {
     if (_saving || !_form.currentState!.validate()) return;
-    final saved = await _notifier.save(
-      id: _id.text,
-      mainBatteryId: _battery.text,
-      notes: _notes.text,
-    );
+    final saved = await _notifier.save(id: _id.text, notes: _notes.text);
     if (!mounted || !saved) return;
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context)
@@ -605,7 +711,6 @@ class _BikeEditorScreenState extends ConsumerState<BikeEditorScreen> {
   @override
   void dispose() {
     _id.dispose();
-    _battery.dispose();
     _notes.dispose();
     super.dispose();
   }
@@ -615,7 +720,7 @@ class _BikeEditorScreenState extends ConsumerState<BikeEditorScreen> {
     ref.watch(_provider);
     return Scaffold(
       backgroundColor: RentalDesign.background,
-      appBar: RentalHeader(title: _state.title, showBack: true),
+      appBar: const RentalHeader(title: 'Add Bike', showBack: true),
       body: Form(
         key: _form,
         child: ListView(
@@ -628,7 +733,6 @@ class _BikeEditorScreenState extends ConsumerState<BikeEditorScreen> {
               decoration: const InputDecoration(
                 fillColor: RentalDesign.surface,
                 labelText: 'Bike ID',
-                helperText: 'IDs are saved in uppercase.',
               ),
               validator: _notifier.validateId,
               onChanged: _checkId,
@@ -659,48 +763,24 @@ class _BikeEditorScreenState extends ConsumerState<BikeEditorScreen> {
               onChanged: _saving ? null : (value) => _notifier.setColor(value!),
             ),
             const SizedBox(height: 16),
-            // The battery field only belongs to the retained, hidden legacy editor.
-            if (widget.bike != null) ...[
-              TextFormField(
-                controller: _battery,
-                enabled: _state.fieldsEnabled,
-                decoration: const InputDecoration(
-                  labelText: 'Main Battery ID',
-                  fillColor: RentalDesign.surface,
-                ),
-                validator: _notifier.validateBattery,
+            DropdownButtonFormField<BikeStatus>(
+              isExpanded: true,
+              initialValue: _status,
+              decoration: const InputDecoration(
+                labelText: 'Status',
+                fillColor: RentalDesign.surface,
               ),
-              const SizedBox(height: 16),
-            ],
-            if (_state.statusReadOnly)
-              const RentalSurface(
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Status: Rented'),
-                  subtitle: Text(
-                    'Change or return this bike from the rider screen.',
+              items: [
+                for (final option in bikeSelectableStatuses)
+                  DropdownMenuItem(
+                    value: option.value,
+                    child: Text(option.label),
                   ),
-                ),
-              )
-            else
-              DropdownButtonFormField<BikeStatus>(
-                isExpanded: true,
-                initialValue: _status,
-                decoration: const InputDecoration(
-                  labelText: 'Status',
-                  fillColor: RentalDesign.surface,
-                ),
-                items: [
-                  for (final option in bikeSelectableStatuses)
-                    DropdownMenuItem(
-                      value: option.value,
-                      child: Text(option.label),
-                    ),
-                ],
-                onChanged: _saving
-                    ? null
-                    : (value) => _notifier.setStatus(value!),
-              ),
+              ],
+              onChanged: _saving
+                  ? null
+                  : (value) => _notifier.setStatus(value!),
+            ),
             const SizedBox(height: 16),
             TextFormField(
               controller: _notes,
@@ -790,10 +870,17 @@ class _BikeChangeDialogState extends ConsumerState<_BikeChangeDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(state.prompt),
+            if (state.prompt != null) Text(state.prompt!),
             if (state.showReturnedStatus) ...[
-              const SizedBox(height: 16),
-              Text(state.returnedBikeLabel),
+              if (state.prompt != null) const SizedBox(height: 16),
+              Text(
+                state.returnedBikeLabel,
+                style: const TextStyle(
+                  color: RentalDesign.ink,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 12),
               const Text(
                 'Returned bike status',
@@ -824,7 +911,7 @@ class _BikeChangeDialogState extends ConsumerState<_BikeChangeDialog> {
               ),
             ],
             const SizedBox(height: 12),
-            const Text('A message will be added to the rider’s history.'),
+            Text(state.notificationHint),
             if (state.error != null)
               Text(state.error!, style: const TextStyle(color: Colors.red)),
           ],

@@ -54,16 +54,6 @@ class BikeService implements BikeRepository {
         .exists;
   }
 
-  void _validateDetails(String color, String battery, BikeStatus status) {
-    if (!['black', 'white'].contains(color) ||
-        battery.trim().isEmpty ||
-        status == BikeStatus.rented) {
-      throw const BikeException(
-        'Choose a color, enter the main battery ID and select Available, Unavailable or Sold.',
-      );
-    }
-  }
-
   @override
   Future<void> createBike({
     required String id,
@@ -130,46 +120,30 @@ class BikeService implements BikeRepository {
     );
   }
 
+  /// Notes are independent of inventory status and existing metadata.
   @override
-  Future<void> updateBike(
-    Bike original, {
-    required String color,
-    required String mainBatteryId,
-    required BikeStatus status,
-    required String notes,
-  }) async {
-    _validateDetails(
-      color,
-      mainBatteryId,
-      status == BikeStatus.rented ? BikeStatus.available : status,
-    );
+  Future<void> updateBikeNotes(Bike original, String notes) async {
+    final updatedNotes = notes.trim();
     await db.runTransaction(
       (tx) async {
         final ref = _bikes.doc(original.id);
         final doc = await tx.get(ref);
         if (!doc.exists) throw const BikeException('Bike no longer exists.');
-        final current = BikeDataModel.fromJson(doc.data()!);
-        if (bikeStatusFromString(current.status) != original.status ||
-            current.color != original.color ||
-            current.mainBatteryId != original.mainBatteryId ||
-            (current.notes ?? '') != original.notes) {
+        final current = bikeFromDoc(doc);
+        if (current.createdAt != original.createdAt) {
           throw const BikeException(
-            'Bike details changed. Reopen this screen and try again.',
+            'Bike changed. Reopen this screen and try again.',
           );
         }
-        if ((original.status == BikeStatus.rented &&
-                status != BikeStatus.rented) ||
-            (original.status != BikeStatus.rented &&
-                status == BikeStatus.rented)) {
+        // A successful retry or saving an unchanged note is a no-op.
+        if (current.notes == updatedNotes) return;
+        if (current.notes != original.notes) {
           throw const BikeException(
-            'Use the rider screen to assign or return a bike.',
+            'Notes changed. Reopen this screen and try again.',
           );
         }
         tx.update(ref, {
-          'color': color,
-          'mainBatteryId': mainBatteryId.trim(),
-          'status': bikeStatusToString(status),
-          'notes': notes.trim(),
+          'notes': updatedNotes,
           'updatedAt': FieldValue.serverTimestamp(),
         });
       },

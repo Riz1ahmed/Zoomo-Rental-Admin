@@ -1,5 +1,5 @@
+import 'package:ebike_admin/core/errors/user_visible_error.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:ebike_admin/core/errors/bike_error.dart';
 
 class TypedDeleteState {
   final String identifier, typed;
@@ -7,7 +7,12 @@ class TypedDeleteState {
   const TypedDeleteState(this.identifier, this.typed, this.request);
   bool get busy => request.isLoading;
   bool get canDelete => !busy && identifier.isNotEmpty && typed == identifier;
-  String? get error => request.error?.toString();
+  String? get error => request.hasError
+      ? userErrorMessage(
+          request.error,
+          'Unable to confirm deletion. Check your connection and retry. If details changed, cancel and reopen this screen.',
+        )
+      : null;
   String get actionLabel => busy ? 'Deleting…' : 'Delete';
 }
 
@@ -34,16 +39,11 @@ class TypedDeleteNotifier extends Notifier<TypedDeleteState> {
       }
       return true;
     } catch (error, stack) {
-      final message = error is BikeException
-          ? error.message
-          : error is StateError
-          ? error.message
-          : 'Unable to confirm deletion. Check your connection and retry. If details changed, cancel and reopen this screen.';
       if (ref.mounted) {
         state = TypedDeleteState(
           args.$2,
           state.typed,
-          AsyncError(message, stack),
+          AsyncError(error, stack),
         );
       }
       return false;

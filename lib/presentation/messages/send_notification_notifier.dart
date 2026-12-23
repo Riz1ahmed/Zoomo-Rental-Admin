@@ -1,3 +1,4 @@
+import 'package:ebike_admin/core/errors/user_visible_error.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ebike_admin/domain/repositories/admin_repository.dart';
 import 'package:ebike_admin/domain/usecases/message_usecases.dart';
@@ -27,6 +28,10 @@ class SendNotificationNotifier extends Notifier<AsyncValue<void>> {
     return !result.hasError;
   }
 
-  String? get failureMessage =>
-      state.hasError ? 'Failed to send message: ${state.error}' : null;
+  String? get failureMessage => state.hasError
+      ? userErrorMessage(
+          state.error,
+          'Could not send the message. Check your connection and try again.',
+        )
+      : null;
 }

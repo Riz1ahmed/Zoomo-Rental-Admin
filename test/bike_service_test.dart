@@ -239,27 +239,34 @@ void main() {
   });
 
   test(
-    'Assigned status cannot be edited manually and stale edits are rejected',
+    'Notes alone can change while a bike is rented; stale notes reject',
     () async {
       client('alice', '');
       await create('A');
-      const original = Bike(
-        id: 'A',
-        color: 'black',
-        mainBatteryId: 'BAT-1',
-        status: BikeStatus.available,
+      db.documents['bikes/A']!['mainBatteryId'] = 'LEGACY-MAIN';
+      db.documents['bikes/A']!['extra'] = 'untouched';
+      final original = bikeFromDoc(
+        MemorySnapshot('A', db.documents['bikes/A']),
       );
       await assign('alice', '', 'A');
+      final before = Map<String, dynamic>.of(db.documents['bikes/A']!);
+      await service.updateBikeNotes(original, '  New note  ');
+      final after = db.documents['bikes/A']!;
+      expect(after, {
+        ...before,
+        'notes': 'New note',
+        'updatedAt': after['updatedAt'],
+      });
+      expect(after['status'], 'rented');
+      expect(after['mainBatteryId'], 'LEGACY-MAIN');
+      expect(db.documents['clients/alice']!['bikeNumber'], 'A');
       await expectLater(
-        service.updateBike(
-          original,
-          color: 'white',
-          mainBatteryId: 'BAT-2',
-          status: BikeStatus.available,
-          notes: '',
-        ),
+        service.updateBikeNotes(original, 'Stale'),
         throwsA(isA<BikeException>()),
       );
+      final current = bikeFromDoc(MemorySnapshot('A', after));
+      await service.updateBikeNotes(current, '');
+      expect(db.documents['bikes/A']!['notes'], '');
       expect(db.documents['bikes/A']!['status'], 'rented');
     },
   );
@@ -292,20 +299,15 @@ void main() {
   );
 
   test(
-    'Legacy bike statuses remain compatible with assignment and editing',
+    'Legacy bike statuses remain compatible with assignment and note editing',
     () async {
       client('alice', '');
       await create('A');
       db.documents['bikes/A']!['status'] = 'free';
       final legacy = bikeFromDoc(MemorySnapshot('A', db.documents['bikes/A']));
       expect(legacy.status, BikeStatus.available);
-      await service.updateBike(
-        legacy,
-        color: 'white',
-        mainBatteryId: 'BAT-2',
-        status: BikeStatus.available,
-        notes: '',
-      );
+      await service.updateBikeNotes(legacy, 'Legacy bike note');
+      expect(db.documents['bikes/A']!['status'], 'free');
       await assign('alice', '', 'A');
       db.documents['bikes/A']!['status'] = 'assigned';
       await assign('alice', 'A', '', returned: BikeStatus.sold);

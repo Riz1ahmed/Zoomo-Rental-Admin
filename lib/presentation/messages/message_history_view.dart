@@ -1,3 +1,5 @@
+import 'package:ebike_admin/presentation/common/username_display.dart';
+
 import 'dart:convert';
 
 import 'package:ebike_admin/domain/entities/client_model.dart';
@@ -5,11 +7,11 @@ import 'package:ebike_admin/domain/entities/client_notification.dart';
 import 'package:ebike_admin/presentation/messages/message_history_notifier.dart';
 import 'package:intl/intl.dart';
 
-typedef MessageClientOption = ({String id, String label});
+typedef MessageClientOption = ({String id, RiderIdentity identity});
 
 class MessageHistoryFilterView {
   final List<MessageClientOption> clients;
-  final Map<String, String> names;
+  final Map<String, RiderIdentity> names;
   final String selected;
   final List<String> ids;
   final String listKey;
@@ -29,14 +31,18 @@ class MessageHistoryFilterView {
     final options =
         clients
             .map(
-              (client) =>
-                  (id: client.id, label: notificationClientLabel(client)),
+              (client) => (
+                id: client.id,
+                identity: RiderIdentity(client.fullName, client.username),
+              ),
             )
             .toList()
           ..sort(
-            (a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()),
+            (a, b) => a.identity.label.toLowerCase().compareTo(
+              b.identity.label.toLowerCase(),
+            ),
           );
-    final names = {for (final option in options) option.id: option.label};
+    final names = {for (final option in options) option.id: option.identity};
     final selected = names.containsKey(selectedId) ? selectedId! : '';
     final ids = selected.isEmpty ? <String>[] : [selected];
     return MessageHistoryFilterView._(
@@ -50,14 +56,16 @@ class MessageHistoryFilterView {
 }
 
 class NotificationTileView {
-  final String title, message, recipientLabel, date, sentAt;
+  final String title, message, date, sentAt;
+  final RiderIdentity recipient;
+  String get recipientLabel => 'To: ${recipient.label}';
   final String? time;
   bool get hasMessage => message.isNotEmpty;
 
   const NotificationTileView._(
     this.title,
     this.message,
-    this.recipientLabel,
+    this.recipient,
     this.date,
     this.time,
     this.sentAt,
@@ -65,13 +73,13 @@ class NotificationTileView {
 
   factory NotificationTileView.fromNotification(
     ClientNotification notification,
-    String recipient,
+    RiderIdentity recipient,
   ) {
     final timestamp = notification.createdAt?.toDate();
     return NotificationTileView._(
       notification.title,
       notification.message,
-      'To: $recipient',
+      recipient,
       timestamp == null ? 'No date' : DateFormat('dd/MM/yy').format(timestamp),
       timestamp == null ? null : DateFormat('HH:mm').format(timestamp),
       timestamp == null
@@ -82,10 +90,15 @@ class NotificationTileView {
 
   factory NotificationTileView.forClientNames(
     ClientNotification notification,
-    Map<String, String> names,
+    Map<String, RiderIdentity> names,
   ) => NotificationTileView.fromNotification(
     notification,
-    names[notification.clientId] ?? notification.deletedRecipientLabel,
+    names[notification.clientId] ??
+        RiderIdentity(
+          notification.clientName,
+          notification.username ?? notification.clientId,
+          deleted: true,
+        ),
   );
 }
 
@@ -99,7 +112,7 @@ class MessageHistoryView {
 
   factory MessageHistoryView.from(
     MessageHistoryState state,
-    Map<String, String> names,
+    Map<String, RiderIdentity> names,
   ) {
     final items = state.items
         .map((n) => NotificationTileView.forClientNames(n, names))

@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 const usernameCharactersError =
-    'Use only letters (A-Z), numbers and underscores.';
+    'Use small letters (a–z), numbers or underscores only.';
+const usernameCharactersHint =
+    'Use small letters (a–z), numbers (0–9), or underscores (_).';
 
 String normalizeClientUsername(String value) => value.toLowerCase();
 
@@ -10,7 +12,7 @@ String normalizeClientUsername(String value) => value.toLowerCase();
 String? validateClientUsername(String? value) {
   final username = value ?? '';
   if (username.isEmpty) return 'Required';
-  if (RegExp(r'[^A-Za-z0-9_]').hasMatch(username)) {
+  if (RegExp(r'[^a-z0-9_]').hasMatch(username)) {
     return usernameCharactersError;
   }
   return validateLegacyUsernamePath(username);
@@ -32,7 +34,7 @@ String? validateLegacyUsernamePath(String value) {
   }
   // Leave room for the clients/ prefix and document filenames in Storage paths.
   if (utf8.encode(username).length > 500) {
-    return 'Username is too long (maximum 500 UTF-8 bytes).';
+    return 'Username is too long. Use a shorter username.';
   }
   return null;
 }

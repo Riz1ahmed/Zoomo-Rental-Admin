@@ -1,3 +1,4 @@
+import 'package:ebike_admin/core/errors/user_visible_error.dart';
 import 'package:ebike_admin/domain/entities/battery.dart';
 import 'package:ebike_admin/data/models/admin_data_model.dart';
 import 'package:ebike_admin/data/models/deleted_client_data_model.dart';
@@ -116,7 +117,7 @@ class FirestoreService implements AdminRepository {
   }) async {
     final validationError = validateUsername(username);
     if (validationError != null) {
-      throw ArgumentError(validationError);
+      throw UserVisibleArgumentError(validationError);
     }
     final normalizedUsername = normalizeClientUsername(username);
 
@@ -181,13 +182,15 @@ class FirestoreService implements AdminRepository {
         (tx) async {
           prepared = false;
           final doc = await tx.get(ref);
-          if (!doc.exists) throw StateError('Rider no longer exists.');
+          if (!doc.exists) {
+            throw UserVisibleStateError('Rider no longer exists.');
+          }
           final data = ClientDataModel.fromJson(doc.data()!);
           if (!sameBatteries(
             data.copyWith(id: doc.id).toEntity().batteries,
             edit.original,
           )) {
-            throw StateError(
+            throw UserVisibleStateError(
               'Batteries changed. Reopen the rider before saving.',
             );
           }
@@ -222,7 +225,7 @@ class FirestoreService implements AdminRepository {
             return;
           }
         } catch (_) {
-          throw StateError(
+          throw UserVisibleStateError(
             'Unable to verify the battery change. Check your connection and reopen the rider before retrying.',
           );
         }
@@ -234,7 +237,7 @@ class FirestoreService implements AdminRepository {
   @override
   Future<bool> setStatus(String id, ClientStatus status) async {
     if (![ClientStatus.active, ClientStatus.blocked].contains(status)) {
-      throw StateError(
+      throw UserVisibleStateError(
         'Use the account lifecycle actions to change this status.',
       );
     }
@@ -245,7 +248,9 @@ class FirestoreService implements AdminRepository {
         final data = ClientDataModel.fromJson(doc.data()!);
         final current = data.status;
         if (!['active', 'blocked'].contains(current)) {
-          throw StateError('Account status changed. Reopen the rider.');
+          throw UserVisibleStateError(
+            'Account status changed. Reopen the rider.',
+          );
         }
         if (current == status.name) return null;
         return (
@@ -273,11 +278,13 @@ class FirestoreService implements AdminRepository {
         // A repeated request after a lost response must not overwrite the saved status.
         if (inactive && current == ClientStatus.inactive) return null;
         if (current != expectedStatus) {
-          throw StateError('Account status changed. Reopen the rider.');
+          throw UserVisibleStateError(
+            'Account status changed. Reopen the rider.',
+          );
         }
         if (inactive) {
           if ((data.bikeNumber ?? '').trim().isNotEmpty) {
-            throw StateError(
+            throw UserVisibleStateError(
               'Return the assigned bike before making this rider inactive.',
             );
           }
@@ -291,7 +298,7 @@ class FirestoreService implements AdminRepository {
           );
         }
         if (current != ClientStatus.inactive) {
-          throw StateError('Rider is not inactive.');
+          throw UserVisibleStateError('Rider is not inactive.');
         }
         final previous = clientStatusFromString(data.inactivePreviousStatus);
         final restored = previous == ClientStatus.inactive
@@ -330,7 +337,9 @@ class FirestoreService implements AdminRepository {
           noChange = false;
           final doc = await tx.get(clientRef);
           if (!doc.exists) {
-            if (missingMessage != null) throw StateError(missingMessage);
+            if (missingMessage != null) {
+              throw UserVisibleStateError(missingMessage);
+            }
             noChange = true;
             return false;
           }
@@ -371,7 +380,7 @@ class FirestoreService implements AdminRepository {
             return true;
           }
         } catch (_) {
-          throw StateError(
+          throw UserVisibleStateError(
             'Unable to verify the status change. Check your connection and reopen the rider before retrying.',
           );
         }
@@ -413,7 +422,7 @@ class FirestoreService implements AdminRepository {
         if ((expectedUsername != null && data.username != expectedUsername) ||
             (expectedBikeNumber != null &&
                 (data.bikeNumber ?? '') != expectedBikeNumber)) {
-          throw StateError(
+          throw UserVisibleStateError(
             'Rider details changed. Reopen the rider before deleting.',
           );
         }
@@ -468,11 +477,11 @@ class FirestoreService implements AdminRepository {
             (transaction) async {
               final snapshot = await transaction.get(clientRef);
               if (!snapshot.exists) {
-                throw StateError('Rider account no longer exists.');
+                throw UserVisibleStateError('Rider account no longer exists.');
               }
               final client = clientFromDoc(snapshot);
               if (client.status == ClientStatus.inactive) {
-                throw StateError(
+                throw UserVisibleStateError(
                   'Reactivate the rider before confirming a rental payment.',
                 );
               }
@@ -600,7 +609,7 @@ class FirestoreService implements AdminRepository {
     String message,
   ) async {
     final client = await getClient(clientId);
-    if (client == null) throw StateError('Rider no longer exists.');
+    if (client == null) throw UserVisibleStateError('Rider no longer exists.');
     await _messages.add({
       ...MessageDataModel(
         title: title,

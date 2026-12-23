@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ebike_admin/presentation/common/widgets/rental_surface.dart';
 import 'package:ebike_admin/presentation/clients/client_detail_screen.dart';
 import 'package:ebike_admin/presentation/common/rental_design.dart';
@@ -40,7 +42,7 @@ class _Bikes extends BikeService {
       id: 'SOLD-1',
       color: 'white',
       mainBatteryId: 'BAT-4',
-      notes: 'Sold bike note',
+      notes: '',
       status: BikeStatus.sold,
     ),
   ];
@@ -53,6 +55,16 @@ class _Bikes extends BikeService {
   String? savedId;
   BikeStatus? updatedStatus;
   int statusUpdates = 0;
+  int noteUpdates = 0;
+  String? savedNotes;
+  Bike? reviewedNotes;
+  @override
+  Future<void> updateBikeNotes(Bike original, String notes) async {
+    noteUpdates++;
+    reviewedNotes = original;
+    savedNotes = notes;
+  }
+
   @override
   Future<void> updateBikeStatus(Bike original, BikeStatus status) async {
     statusUpdates++;
@@ -111,7 +123,80 @@ class _Firestore extends FirestoreService {
   BikeService get bikes => service;
 }
 
+class _RiderListRepository extends _Firestore {
+  _RiderListRepository(super.service);
+  final riders = StreamController<List<ClientModel>>.broadcast();
+  int riderWatches = 0;
+
+  @override
+  Stream<List<ClientModel>> watchClients() {
+    riderWatches++;
+    return riders.stream;
+  }
+}
+
 void main() {
+  testWidgets(
+    'Rented bike list adds only a current unique rider handle, italic and narrow-safe',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = _RiderListRepository(_Bikes());
+      addTearDown(repo.riders.close);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(home: BikesScreen(firestore: repo)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('ASSIGNED-1'), findsOneWidget);
+      expect(find.text('Black · @sample'), findsNothing);
+      final rider = ClientModel(
+        id: 'r1',
+        username: 'sample',
+        fullName: 'Sample Rider',
+        bikeNumber: 'ASSIGNED-1',
+      );
+      repo.riders.add([
+        rider,
+        ClientModel(id: 'stale', username: 'stale', bikeNumber: 'FREE-1'),
+      ]);
+      await tester.pumpAndSettle();
+      final display = find.text('Black · @sample');
+      expect(display, findsOneWidget);
+      final span = tester.widget<Text>(display).textSpan! as TextSpan;
+      final handle = span.children!.last as TextSpan;
+      expect(handle.style!.fontStyle, FontStyle.italic);
+      expect(handle.style!.fontWeight, FontWeight.w400);
+      expect(find.textContaining('@stale'), findsNothing);
+      expect(find.text('Sample Rider'), findsNothing);
+      repo.riders.add([
+        ClientModel(id: 'r1', username: 'long_' * 25, bikeNumber: 'ASSIGNED-1'),
+      ]);
+      await tester.pumpAndSettle();
+      final longHandle = find.textContaining('Black · @long_');
+      expect(longHandle, findsOneWidget);
+      expect(tester.widget<Text>(longHandle).overflow, TextOverflow.ellipsis);
+      expect(tester.takeException(), isNull);
+      repo.riders.add([
+        rider,
+        ClientModel(id: 'r2', username: 'duplicate', bikeNumber: 'assigned-1'),
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Black · @'), findsNothing);
+      repo.riders.add([rider]);
+      await tester.pumpAndSettle();
+      expect(display, findsOneWidget);
+      repo.riders.add([]);
+      await tester.pumpAndSettle();
+      expect(display, findsNothing);
+      expect(repo.riderWatches, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'Return Bike dialog separates assigned ID from dropdown label and field',
     (tester) async {
@@ -145,7 +230,15 @@ void main() {
         );
         await tester.tap(find.text('Open return'));
         await tester.pumpAndSettle();
-        final assigned = find.text('Returned bike: ASSIGNED-1');
+        final assigned = find.text('Bike ID: ASSIGNED-1');
+        expect(find.text('Return Bike'), findsOneWidget);
+        expect(find.textContaining('ASSIGNED-1'), findsOneWidget);
+        expect(
+          find.text(
+            'The rider will receive a notification after the bike is returned.',
+          ),
+          findsOneWidget,
+        );
         final label = find.text('Returned bike status');
         final field = find.byKey(const ValueKey('returned-bike-status-field'));
         expect(
@@ -239,7 +332,7 @@ void main() {
     final service = _Bikes();
     await tester.pumpWidget(
       ProviderScope(
-        child: MaterialApp(home: BikeEditorScreen(service: service)),
+        child: MaterialApp(home: AddBikeScreen(service: service)),
       ),
     );
     await tester.enterText(find.byType(TextFormField).first, 'taken');
@@ -264,7 +357,57 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Edit Bike is hidden on details; Delete Bike remains', (
+  testWidgets(
+    'Notes may be added, changed or cleared without changing bike status',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final service = _Bikes();
+      for (final (id, note, status) in [
+        ('ASSIGNED-1', 'Assigned bike note', BikeStatus.rented),
+        ('SOLD-1', '', BikeStatus.sold),
+        ('FREE-1', 'Free bike note', BikeStatus.available),
+      ]) {
+        await tester.pumpWidget(
+          ProviderScope(
+            key: ValueKey(id),
+            child: MaterialApp(
+              home: BikeDetailScreen(
+                bikeId: id,
+                firestore: _Firestore(service),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final previous = service.noteUpdates;
+        await tester.tap(find.text(note.isEmpty ? 'No notes added' : note));
+        await tester.pumpAndSettle();
+        final field = find.widgetWithText(TextFormField, 'Notes (optional)');
+        expect(tester.widget<TextFormField>(field).controller!.text, note);
+        await tester.enterText(field, 'unsaved');
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(service.noteUpdates, previous);
+        await tester.tap(find.text(note.isEmpty ? 'No notes added' : note));
+        await tester.pumpAndSettle();
+        final updated = id == 'FREE-1' ? '' : 'New note';
+        await tester.enterText(field, updated);
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        expect(service.noteUpdates, previous + 1);
+        expect(service.savedNotes, updated);
+        expect(service.reviewedNotes!.status, status);
+        expect(service.statusUpdates, 0);
+        expect(find.text('Notes saved'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets('General bike editor is absent on details; Delete Bike remains', (
     tester,
   ) async {
     final service = _Bikes();
@@ -278,7 +421,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Edit Bike'), findsNothing);
+      expect(find.text('Edit Bike', skipOffstage: false), findsNothing);
       expect(find.text('Notes'), findsOneWidget);
       expect(find.textContaining('Battery:'), findsNothing);
       expect(find.text('Delete Bike'), findsOneWidget);
@@ -493,7 +636,7 @@ void main() {
     },
   );
 
-  testWidgets('Add Bike remains accessible while editing is hidden', (
+  testWidgets('Add Bike remains accessible without general metadata editing', (
     tester,
   ) async {
     final service = _Bikes();

@@ -27,7 +27,7 @@ void main() {
     final messages = MessageHistoryFilterView.from(clients, 'missing');
     expect(messages.clients.map((c) => c.id), ['1', '2']);
     expect(messages.ids, isEmpty);
-    expect(messages.names['1'], 'Alice (z)');
+    expect(messages.names['1']!.label, 'Alice @z');
   });
 
   test(
@@ -85,7 +85,7 @@ void main() {
       loadFailed: false,
     ), const {});
     expect(view.countLabel, '1 message');
-    expect(view.items.single.recipientLabel, 'To: deleted (deleted rider)');
+    expect(view.items.single.recipientLabel, 'To: @deleted (deleted rider)');
     expect(view.items.single.date, '19/12/26');
     expect(view.items.single.time, '14:30');
     expect(view.items.single.hasMessage, false);

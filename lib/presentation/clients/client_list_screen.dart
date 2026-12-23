@@ -1,3 +1,4 @@
+import 'package:ebike_admin/presentation/common/username_display.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ebike_admin/presentation/clients/client_list_notifier.dart';
 import 'package:flutter/material.dart';
@@ -147,62 +148,76 @@ class _ClientListScreenState extends ConsumerState<ClientListScreen> {
                         ),
                       ),
                       padding: const EdgeInsets.all(12),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 43,
-                            height: 43,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEFF0D8),
-                              borderRadius: BorderRadius.circular(13),
-                            ),
-                            child: Text(
-                              c.initials,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: RentalDesign.ink,
-                                fontSize: 15,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => Row(
+                          children: [
+                            Container(
+                              width: 43,
+                              height: 43,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEFF0D8),
+                                borderRadius: BorderRadius.circular(13),
+                              ),
+                              child: Text(
+                                c.initials,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: RentalDesign.ink,
+                                  fontSize: 15,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  c.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 15,
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    c.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: c.usernameOnly
+                                        ? usernameTextStyle.copyWith(
+                                            fontSize: 15,
+                                          )
+                                        : const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 15,
+                                          ),
                                   ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  c.subtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: RentalDesign.muted,
-                                  ),
-                                ),
-                              ],
+                                  if (c.subtitle.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      c.subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: RentalDesign.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 120),
-                            child: RentalStatusChip(
-                              label: c.badge.label,
-                              color: c.badge.color,
-                              background: c.badge.background,
+                            const SizedBox(width: 6),
+                            ConstrainedBox(
+                              // Keep room for the name and avatar, but allow long status labels
+                              // their natural width rather than forcing every pill to wrap.
+                              constraints: BoxConstraints(
+                                maxWidth:
+                                    (constraints.maxWidth - 43 - 10 - 6 - 48)
+                                        .clamp(0.0, double.infinity),
+                              ),
+                              child: RentalStatusChip(
+                                label: c.badge.label,
+                                color: c.badge.color,
+                                background: c.badge.background,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     );
                   },

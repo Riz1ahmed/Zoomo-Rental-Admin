@@ -272,6 +272,7 @@ class _PersonalEditorState extends ConsumerState<PersonalEditor> {
                     key: _phoneField,
                     controller: _phone,
                     keyboardType: TextInputType.phone,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     inputFormatters: const [PhoneNumberFormatter()],
                     enabled: !state.busy,
                     decoration: const InputDecoration(

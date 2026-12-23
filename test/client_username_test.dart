@@ -6,15 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/memory_firestore.dart';
 
 void main() {
-  test(
-    'Accepts only ASCII letters, numbers and underscore; uppercase accepted',
-    () {
-      for (final username in ['RIZWAN_01', 'demo', 'ABC123', '_', '0']) {
-        expect(FirestoreService.validateUsername(username), isNull);
-      }
-      expect(normalizeClientUsername('RIZWAN_01'), 'rizwan_01');
-    },
-  );
+  test('Accepts only lowercase ASCII letters, numbers and underscore', () {
+    for (final username in ['rizwan_01', 'demo', 'abc123', '_', '0']) {
+      expect(FirestoreService.validateUsername(username), isNull);
+    }
+    expect(normalizeClientUsername('RIZWAN_01'), 'rizwan_01');
+  });
 
   test('Rejects empty, whitespace, Unicode, path and other symbols', () {
     for (final username in [
@@ -31,6 +28,8 @@ void main() {
       '..',
       '__name__',
       'RIZWAN-01',
+      'ALICE',
+      'bOb',
       'user.name',
       'a@b',
       'রিজওয়ান',
@@ -48,32 +47,41 @@ void main() {
     expect(FirestoreService.validateUsername('a' * 501), isNotNull);
   });
 
-  test('Creation validates raw input, persists lowercase, and rejects case duplicates', () async {
-    final db = MemoryFirestore();
-    final service = FirestoreService(firestore: db);
-    for (final invalid in [' ALICE', 'AL ICE', 'alice-1', 'Älice']) {
+  test(
+    'Creation validates raw lowercase input and rejects duplicate names',
+    () async {
+      final db = MemoryFirestore();
+      final service = FirestoreService(firestore: db);
+      for (final invalid in [
+        ' ALICE',
+        'AL ICE',
+        'alice-1',
+        'Älice',
+        'ALICE_1',
+      ]) {
+        await expectLater(
+          service.createClient(username: invalid, password: 'test'),
+          throwsArgumentError,
+        );
+      }
+      expect(db.documents, isEmpty);
+      await service.createClient(username: 'alice_1', password: 'test');
+      expect(db.documents['clients/alice_1']!['username'], 'alice_1');
+      expect(await service.usernameExists('Alice_1'), isTrue);
       await expectLater(
-        service.createClient(username: invalid, password: 'test'),
-        throwsArgumentError,
+        service.createClient(username: 'alice_1', password: 'other'),
+        throwsA(isA<DuplicateClientUsernameException>()),
       );
-    }
-    expect(db.documents, isEmpty);
-    await service.createClient(username: 'ALICE_1', password: 'test');
-    expect(db.documents['clients/alice_1']!['username'], 'alice_1');
-    expect(await service.usernameExists('Alice_1'), isTrue);
-    await expectLater(
-      service.createClient(username: 'Alice_1', password: 'other'),
-      throwsA(isA<DuplicateClientUsernameException>()),
-    );
-    expect(db.documents['clients/alice_1']!['password'], 'test');
-  });
+      expect(db.documents['clients/alice_1']!['password'], 'test');
+    },
+  );
 
   test('Legacy auto-ID normalized names and retired names block new collisions without edits', () async {
     final db = MemoryFirestore();
     final service = FirestoreService(firestore: db);
     db.documents['clients/legacy-id'] = {'username': 'bob', 'password': 'old'};
     db.documents['deletedUsernames/carol'] = {'clientId': 'retired'};
-    for (final username in ['bOb', 'CAROL']) {
+    for (final username in ['bob', 'carol']) {
       await expectLater(
         service.createClient(username: username, password: 'new'),
         throwsA(isA<DuplicateClientUsernameException>()),

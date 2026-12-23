@@ -1,3 +1,4 @@
+import 'package:ebike_admin/core/errors/user_visible_error.dart';
 import 'package:ebike_admin/domain/entities/battery.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ebike_admin/domain/entities/client_model.dart';
@@ -85,7 +86,9 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
     if (initial) state = state.copyWith(loadStatus: const AsyncLoading());
     try {
       final result = await clients.getClient(args.$3);
-      if (result == null) throw StateError('Rider account no longer exists.');
+      if (result == null) {
+        throw UserVisibleStateError('Rider account no longer exists.');
+      }
       if (ref.mounted) {
         state = state.copyWith(
           client: result,
@@ -128,7 +131,9 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
     try {
       final original = state.client!;
       if (!sameBatteries(original.batteries, reviewed)) {
-        throw StateError('Batteries changed. Reopen the rider before saving.');
+        throw UserVisibleStateError(
+          'Batteries changed. Reopen the rider before saving.',
+        );
       }
       final updated = validateBatteries(draft);
       if (sameBatteries(reviewed, updated)) return 'No changes to save.';
@@ -145,7 +150,10 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
       return 'Changes saved';
     } catch (e, trace) {
       if (ref.mounted) state = state.copyWith(saveStatus: AsyncError(e, trace));
-      return e is FormatException ? e.message : 'Unable to save changes: $e';
+      return userErrorMessage(
+        e,
+        'Could not save your changes. Please try again.',
+      );
     }
   }
 
@@ -195,7 +203,10 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
       return 'Changes saved';
     } catch (e, trace) {
       if (ref.mounted) state = state.copyWith(saveStatus: AsyncError(e, trace));
-      return e is FormatException ? e.message : 'Unable to save changes: $e';
+      return userErrorMessage(
+        e,
+        'Could not save your changes. Please try again.',
+      );
     }
   }
 
@@ -204,7 +215,7 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
     state = state.copyWith(saveStatus: const AsyncLoading());
     bool confirmed = false;
     const success =
-        'Rider confirmed — dashboard is now unlocked. Notification queued.';
+        'Rider confirmed. They can now open their dashboard. The rider has a new notification.';
     try {
       confirmed = await clients.confirmClient(state.client!);
       final updated = await load();
@@ -221,7 +232,10 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
         client: null,
         message: confirmed
             ? '$success Unable to refresh. Reopen the rider to review.'
-            : 'Unable to confirm rider: $e',
+            : userErrorMessage(
+                e,
+                'Could not confirm the rider. Please try again.',
+              ),
       );
     }
   }
@@ -251,9 +265,10 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
             ? (changed
                   ? '$success Unable to refresh. Reopen the rider to review.'
                   : 'Account already has this status. Reopen the rider to review.')
-            : e is StateError
-            ? e.message
-            : 'Unable to update status: $e',
+            : userErrorMessage(
+                e,
+                'Could not change the account status. Please try again.',
+              ),
       );
     }
   }
@@ -274,7 +289,10 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
       if (ref.mounted) {
         state = state.copyWith(visibilityStatus: AsyncError(e, trace));
       }
-      return 'Unable to update visibility: $e';
+      return userErrorMessage(
+        e,
+        'Could not change who can see the rental amount. Please try again.',
+      );
     }
   }
 
@@ -308,7 +326,10 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
     try {
       return changed && await refreshBike() ? 'Bike assignment updated' : null;
     } catch (e) {
-      return 'Please reopen the rider to review the bike: $e';
+      return userErrorMessage(
+        e,
+        'Please reopen the rider to check their bike.',
+      );
     } finally {
       if (ref.mounted) setSaving(false);
     }
@@ -316,7 +337,10 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
 
   String failBikeChange(Object error) {
     if (ref.mounted) setSaving(false);
-    return 'Please reopen the rider to review the bike: $error';
+    return userErrorMessage(
+      error,
+      'Please reopen the rider to check their bike.',
+    );
   }
 
   String? get inactiveValidation =>
@@ -349,9 +373,10 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
             ? (changed
                   ? '$success Unable to refresh. Reopen the rider to review.'
                   : 'Account already has this status. Reopen the rider to review.')
-            : e is StateError
-            ? e.message
-            : 'Unable to update status. Reopen the rider and try again.',
+            : userErrorMessage(
+                e,
+                'Could not change the account status. Please reopen the rider and try again.',
+              ),
       );
     }
   }
@@ -395,12 +420,24 @@ class ClientDetailNotifier extends Notifier<ClientDetailState> {
       if (ref.mounted) {
         state = state.copyWith(paymentStatus: AsyncError(e, trace));
       }
-      return (client: refreshed, message: '$e');
+      return (
+        client: refreshed,
+        message: userErrorMessage(
+          e,
+          'Please review the payment date before trying again.',
+        ),
+      );
     } catch (e, trace) {
       if (ref.mounted) {
         state = state.copyWith(paymentStatus: AsyncError(e, trace));
       }
-      return (client: null, message: 'Unable to confirm payment: $e');
+      return (
+        client: null,
+        message: userErrorMessage(
+          e,
+          'Could not confirm payment. Please review the payment date before trying again.',
+        ),
+      );
     }
   }
 }

@@ -30,6 +30,7 @@ class ClientDetailView {
   String get id => client.id;
   String get username => client.username;
   String get usernameLabel => usernameDisplay(client.username);
+  bool get hasFullName => client.fullName.isNotEmpty;
   String get title =>
       client.fullName.isEmpty ? client.username : client.fullName;
   String get statusLabel => switch (client.status) {
@@ -58,8 +59,8 @@ class ClientDetailView {
       ? 'Remove the block from this rider’s account. A notification will be sent to the rider.'
       : 'Mark this rider’s account as blocked. A notification will be sent to the rider.';
   String get blockSuccess => ClientUseCases.isBlocked(client)
-      ? 'Rider unblocked. Notification queued.'
-      : 'Rider blocked. Notification queued.';
+      ? 'Rider unblocked. The rider has a new notification.'
+      : 'Rider blocked. The rider has a new notification.';
   Color get blockColor =>
       ClientUseCases.isBlocked(client) ? AppColors.primary : AppColors.danger;
   String get bikeNumber => client.bikeNumber;
@@ -124,6 +125,6 @@ class ClientDetailView {
       : 'Hide this rider from regular lists and payment-due counts. All information and history will remain, and you can reactivate later. A notification will be sent to the rider.';
   String get inactiveDialogAction => restoring ? 'Reactivate' : 'Make Inactive';
   String get inactiveSuccess => restoring
-      ? 'Rider reactivated. Notification queued. Review the payment date before renting again.'
-      : 'Rider is now inactive. Notification queued.';
+      ? 'Rider reactivated. The rider has a new notification. Review the payment date before renting again.'
+      : 'Rider is now inactive. The rider has a new notification.';
 }

@@ -8,16 +8,20 @@ import 'support/memory_firestore.dart';
 
 void main() {
   test(
-    'Phone validator accepts an optional plus and 1–15 ASCII digits only',
+    'Phone validator accepts an optional plus and 10–15 ASCII digits only',
     () {
       for (final phone in [
         '',
-        '1',
+        '1234567890',
+        '+1234567890',
         '123456789012345',
         '+123456789012345',
         '+4930123456',
       ]) {
         expect(validatePhoneNumber(phone), isNull, reason: phone);
+      }
+      for (final phone in ['1', '123456789', '+123456789']) {
+        expect(validatePhoneNumber(phone), 'Minimum 10 digits required.');
       }
       for (final phone in ['1234567890123456', '+1234567890123456']) {
         expect(validatePhoneNumber(phone), 'Maximum 15 digits allowed.');
@@ -80,6 +84,8 @@ void main() {
       'fullName': 'New name',
     });
     expect(() => edit(phone: '1234567890123456'), throwsFormatException);
+    expect(() => edit(phone: '123456789'), throwsFormatException);
+    expect(() => edit(referrer: '+123456789'), throwsFormatException);
     expect(() => edit(referrer: 'abc'), throwsFormatException);
     final valid = edit(phone: '+4930123456', referrer: '');
     expect(useCases.changes(original, valid, dateChanged: false), {

@@ -130,50 +130,23 @@ class _TypedDeleteDialogState extends ConsumerState<_TypedDeleteDialog> {
           ],
         ),
         actions: [
-          Row(
-            children: [
-              Expanded(
-                child: TextButton(
-                  style: TextButton.styleFrom(
-                    backgroundColor: RentalDesign.surface,
-                    foregroundColor: RentalDesign.ink,
-                    minimumSize: const Size(0, 46),
-                    side: const BorderSide(color: RentalDesign.border),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: _busy ? null : () => Navigator.pop(context, false),
-                  child: const Text('Cancel'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: RentalDesign.danger,
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor: RentalDesign.border,
-                    disabledForegroundColor: RentalDesign.muted,
-                    minimumSize: const Size(0, 46),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: !_state.canDelete
-                      ? null
-                      : () async {
-                          final deleted = await ref
-                              .read(_provider.notifier)
-                              .delete(widget.onDelete);
-                          if (deleted && context.mounted) {
-                            Navigator.pop(context, true);
-                          }
-                        },
-                  child: Text(_state.actionLabel),
-                ),
-              ),
-            ],
+          OutlinedButton(
+            onPressed: _busy ? null : () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: rentalDialogPrimaryStyle(destructive: true),
+            onPressed: !_state.canDelete
+                ? null
+                : () async {
+                    final deleted = await ref
+                        .read(_provider.notifier)
+                        .delete(widget.onDelete);
+                    if (deleted && context.mounted) {
+                      Navigator.pop(context, true);
+                    }
+                  },
+            child: Text(_state.actionLabel),
           ),
         ],
       ),
