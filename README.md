@@ -1,53 +1,42 @@
-# E-Bike Admin App — Setup Guide
+# Cycle Admin
 
-## 1. Create a Firebase project
-1. Go to https://console.firebase.google.com and create a new project (for example, `ebike-rental`).
-2. Open Build > Firestore Database > Create database (production mode, then choose the nearest region).
-3. Open Build > Storage > Get started (you will need this later for document uploads).
+Android administration app for an e-bike rental business. Cycle Admin is the companion to [Cycle Rider](https://github.com/Riz1ahmed/Zoomo-Rental-Customer); the two applications share a Firebase backend for managing rental activity and keeping riders informed.
 
-## 2. Connect Firebase to the Flutter app
-```
-dart pub global activate flutterfire_cli
-flutterfire configure
-```
-This generates `lib/firebase_options.dart`. Then uncomment these lines in `main.dart`:
-```dart
-// import 'firebase_options.dart';
-// options: DefaultFirebaseOptions.currentPlatform,
-```
+## Features
 
-## 3. Create the admin account manually
-In the Firestore Console, create a collection manually:
-- Collection: `admins`
-- Document (auto id): `{ username: "your_admin_name", password: "your_password" }`
+- **Dashboard:** fleet and rider summaries, account status, payment information and recent activity.
+- **Riders:** create and manage rider accounts, search and filter the roster, review onboarding details and documents, and confirm, block or reactivate accounts.
+- **Bikes:** manage inventory, availability and bike notes; assign, change and return rented bikes with confirmation and rider notifications.
+- **Batteries:** manage each rider's battery list, designate main batteries, and record changes in notification history.
+- **Payments:** review monthly rent and next payment date, confirm payments, and browse payment history.
+- **Messages:** send notifications and review message history with categorized icons.
+- **Interface:** responsive sign-in, consistent shared dialogs, light visual design and a floating bottom navigation bar.
 
-Use this username and password to log in to the app.
+## Technology
 
-## 4. Packages install
-```
+Flutter and Dart, Riverpod, Clean Architecture, Freezed and JSON serialization, Firebase (Cloud Firestore, Cloud Storage and Cloud Functions), and Android native launcher resources. See [ARCHITECTURE.md](ARCHITECTURE.md) for the application layers and [PUSH_MESSAGES.md](PUSH_MESSAGES.md) for message delivery.
+
+## Download the Android APK
+
+Open [GitHub Releases](https://github.com/Riz1ahmed/Zoomo-Rental-Admin/releases) and download the latest `Cycle-Admin-v<version>.apk` asset. Install only on authorized Android test devices. These APKs are for testing and evaluation, not a production-ready distribution; authentication, data access, document protection and production signing must be reviewed before handling real customer data or releasing publicly.
+
+## Local development
+
+Use a compatible Flutter/Dart SDK (see the SDK constraint in `pubspec.yaml`), Android SDK, and a Firebase test project. Configure the Android app (`com.tricodelab.ebike_admin`) with your own isolated test Firebase project. Set the corresponding Android configuration (`android/app/google-services.json`) and generated Firebase options in `lib/data/datasources/remote/firebase_options.dart`; do not commit private credentials or service-account keys. Prepare a test administrator using the backend's authorized setup process. Do not connect test builds to production customer data.
+
+```sh
 flutter pub get
-```
-
-## 5. Run
-```
+flutter analyze
+flutter test
 flutter run
 ```
 
-## ⚠️ Important note — Security
-In this version, passwords are stored in Firestore as plain text, and login is checked by querying the `admins`/`clients` collections directly from the client side (no Firebase Auth, as requested). This is fine for getting started, but before production you should at least consider the following:
-- If Firestore Security Rules are not configured, anyone who knows the app URL or data structure may be able to read or edit the full client list (name, phone, documents). At minimum, use rules to block read/write access and allow only the intended admin app. We can address that in a later step.
-- Storing hashed passwords instead of plain text is a better practice. That can be added later; it is omitted here for simplicity.
+To build the Android release-mode APK locally:
 
-## What is already included
-- Admin login (Firestore-based, no Firebase Auth)
-- Dashboard: summary cards (total / active / due soon / blocked)
-- Create client (username, password, + optional basic info)
-- Client list with search (name / phone / bike number / username)
-- Client detail: view + edit all info, confirm client, block/unblock, send notification
-- Dark theme throughout
+```sh
+flutter build apk --release
+```
 
-## What is still left (next step)
-- Document upload (passport / récépissé-séjour / domicile) — via Firebase Storage
-- Automated payment reminder (Cloud Function)
-- Customer app (separate project, using the same Firestore)
-- Firestore Security Rules
+Output: `build/app/outputs/flutter-apk/app-release.apk`. Use a dedicated production signing key for production distribution.
+
+Backend-related documentation: [PUSH_MESSAGES.md](PUSH_MESSAGES.md), [DELETION.md](DELETION.md), [INACTIVE_CLIENTS.md](INACTIVE_CLIENTS.md).
